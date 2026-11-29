@@ -12,6 +12,7 @@ import {
   kindleCaseType,
   watchBandType,
   appleAccessoryType,
+  stickerType,
 } from "./flat-types";
 
 const REGISTRY: Record<ProductTypeId, ProductTypeConfig> = {
@@ -26,6 +27,7 @@ const REGISTRY: Record<ProductTypeId, ProductTypeConfig> = {
   apple_accessory: appleAccessoryType,
   kindle_case: kindleCaseType,
   watch_band: watchBandType,
+  sticker: stickerType,
 };
 
 export function getProductType(id: string): ProductTypeConfig {
@@ -63,6 +65,10 @@ const CATEGORY_TO_TYPE: Record<string, ProductTypeId> = {
   accessory: "apple_accessory",
   phone_charm: "apple_accessory",
   charm: "apple_accessory",
+  sticker: "sticker",
+  stickers: "sticker",
+  sticker_sheet: "sticker",
+  sticker_pack: "sticker",
 };
 
 export function inferProductTypeId(

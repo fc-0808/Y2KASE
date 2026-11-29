@@ -19,7 +19,8 @@ export type ProductTypeId =
   | "macbook_case"
   | "kindle_case"
   | "watch_band"
-  | "apple_accessory";
+  | "apple_accessory"
+  | "sticker";
 
 /**
  * The semantic role an option axis plays for a type. The admin uses these to

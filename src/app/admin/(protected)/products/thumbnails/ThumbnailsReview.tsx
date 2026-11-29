@@ -46,9 +46,10 @@ import type { ThumbnailQueueStats } from "@/lib/admin/thumbnails";
 import {
   THUMBNAIL_SCOPES,
   SCOPE_LABELS,
-  DEFAULT_THUMBNAIL_SCOPE,
+  thumbnailReviewHref,
   type ThumbnailScope,
 } from "@/lib/admin/thumbnail-scope";
+import { productTypeLabel } from "@/lib/catalog/product-types";
 import {
   PRODUCT_PAGE_LINK_ATTRS,
   adminProductEditorHref,
@@ -64,6 +65,8 @@ type Item = {
   title: string;
   /** `active` | `draft`. Drafts aren't on the storefront yet. */
   productStatus: string;
+  /** Catalog classification, e.g. `iphone_case` or `iphone_duo_case`. */
+  productType: string;
   currentUrl: string | null;
   proposalUrl: string;
   /** Replaced previews Previous can restore. */
@@ -77,7 +80,7 @@ type Item = {
 type FlaggedItem = Omit<Item, "proposalUrl"> & { proposalUrl: string | null };
 type BasicItem = Pick<
   Item,
-  "productId" | "slug" | "title" | "productStatus" | "currentUrl"
+  "productId" | "slug" | "title" | "productStatus" | "productType" | "currentUrl"
 >;
 
 type ActionResult = { ok: boolean; message: string };
@@ -92,7 +95,7 @@ function approveActionLabel(publishDrafts: boolean, draft: boolean): string {
 
 type ProductLinkItem = Pick<
   BasicItem,
-  "productId" | "slug" | "title" | "productStatus"
+  "productId" | "slug" | "title" | "productStatus" | "productType"
 >;
 
 /**
@@ -125,6 +128,7 @@ function ProductTitle({ item }: { item: ProductLinkItem }) {
       <span className="line-clamp-2 text-sm font-bold group-hover/product:text-[var(--primary)]">
         {item.title}
       </span>
+      <ClassificationChip productType={item.productType} />
       {isDraft(item) && <DraftChip />}
       <ExternalLink
         className="h-3.5 w-3.5 shrink-0 text-[var(--foreground)]/35 group-hover/product:text-[var(--primary)]"
@@ -232,6 +236,7 @@ function projectThumbnailBoard(args: {
         slug: card.slug,
         title: card.title,
         productStatus: card.productStatus,
+        productType: card.productType,
         currentUrl: card.currentUrl,
         proposalUrl: card.proposalUrl,
         previousCount: card.previousCount,
@@ -246,6 +251,7 @@ function projectThumbnailBoard(args: {
         slug: card.slug,
         title: card.title,
         productStatus: card.productStatus,
+        productType: card.productType,
         currentUrl: card.currentUrl,
         proposalUrl: card.proposalUrl,
         previousCount: card.previousCount,
@@ -260,6 +266,7 @@ function projectThumbnailBoard(args: {
         slug: card.slug,
         title: card.title,
         productStatus: card.productStatus,
+        productType: card.productType,
         currentUrl: card.currentUrl,
       });
     } else if (card.bucket === "pending") {
@@ -268,6 +275,7 @@ function projectThumbnailBoard(args: {
         slug: card.slug,
         title: card.title,
         productStatus: card.productStatus,
+        productType: card.productType,
         currentUrl: card.currentUrl,
       });
     }
@@ -284,6 +292,8 @@ function projectThumbnailBoard(args: {
 
 export function ThumbnailsReview({
   scope,
+  productType,
+  classifications,
   scopeCounts,
   items,
   flagged,
@@ -292,6 +302,9 @@ export function ThumbnailsReview({
   stats,
 }: {
   scope: ThumbnailScope;
+  /** Selected catalog classification, or null for every type. */
+  productType: string | null;
+  classifications: { id: string; label: string; count: number }[];
   scopeCounts: Record<ThumbnailScope, number>;
   items: Item[];
   flagged: FlaggedItem[];
@@ -668,7 +681,7 @@ export function ThumbnailsReview({
     if (globalBusy || remaining === 0) return;
     beginGenerate(nextGenerateTargets(batch), batch);
     startTransition(async () => {
-      const res = await generateThumbnailProposals(batch, scope);
+      const res = await generateThumbnailProposals(batch, scope, productType);
       if (!res.ok) failOpenGenerate(res.message);
       else await settleGenerated(res.products);
       dropOpenBatch();
@@ -684,7 +697,7 @@ export function ThumbnailsReview({
     let done = 0;
     try {
       while (!stopRef.current) {
-        const res = await generateThumbnailProposals(batch, scope);
+        const res = await generateThumbnailProposals(batch, scope, productType);
         if (!res.ok) {
           failOpenGenerate(res.message);
           flash(res);
@@ -794,7 +807,12 @@ export function ThumbnailsReview({
       {/* ── Toolbar ──────────────────────────────────────────────────────── */}
       <div className="sticky top-3 z-20 rounded-2xl border border-[var(--border)] bg-[var(--card)]/95 p-3 shadow-[0_10px_30px_-24px_rgba(120,60,120,0.5)] backdrop-blur sm:p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <ScopeTabs scope={scope} counts={scopeCounts} disabled={globalBusy} />
+          <ScopeTabs
+            scope={scope}
+            productType={productType}
+            counts={scopeCounts}
+            disabled={globalBusy}
+          />
 
           {auto.running ? (
             <ProgressControl
@@ -839,6 +857,13 @@ export function ThumbnailsReview({
           )}
         </div>
 
+        <ClassificationTabs
+          scope={scope}
+          productType={productType}
+          classifications={classifications}
+          disabled={globalBusy}
+        />
+
         <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-sm font-semibold">
           <StatPill label="Not started" value={board.stats.pending} tone="muted" />
           <StatPill label="To review" value={board.stats.proposed} tone="primary" />
@@ -850,9 +875,10 @@ export function ThumbnailsReview({
         <p className="mt-2 flex items-center gap-1.5 text-xs text-[var(--foreground)]/45">
           <Clock className="h-3.5 w-3.5" />
           Clean shots on plain white are framed locally at no image-model cost.
-          Hands, props, and scenes still use Nano Banana Pro (~45s, in
-          parallel). Generate all tries a failed product at most twice, then
-          leaves it under Needs attention. Counts follow the selected scope. Approving
+          Hands, props, and scenes are generated with the Cursor image model.
+          Generate all tries a failed product at most twice, then
+          leaves it under Needs attention. Counts follow the selected scope and
+          classification. Approving
           a thumbnail never publishes a draft unless you turn on “Publish
           drafts on approve.”
         </p>
@@ -962,7 +988,7 @@ export function ThumbnailsReview({
           <SectionHeader
             title="Needs attention"
             count={board.stats.flagged}
-            subtitle={`Generation didn't produce a usable result. Automatic retries stop after two attempts — use Regenerate (Nano Banana Pro) or upload a photo.${
+            subtitle={`Generation didn't produce a usable result. Automatic retries stop after two attempts — use Regenerate or upload a photo.${
               board.stats.flagged > board.flagged.length
                 ? ` Showing the first ${board.flagged.length} of ${board.stats.flagged}.`
                 : ""
@@ -1235,10 +1261,12 @@ export function ThumbnailsReview({
  */
 function ScopeTabs({
   scope,
+  productType,
   counts,
   disabled,
 }: {
   scope: ThumbnailScope;
+  productType: string | null;
   counts: Record<ThumbnailScope, number>;
   disabled: boolean;
 }) {
@@ -1281,11 +1309,7 @@ function ScopeTabs({
         ) : (
           <Link
             key={value}
-            href={
-              value === DEFAULT_THUMBNAIL_SCOPE
-                ? "/admin/products/thumbnails"
-                : `/admin/products/thumbnails?scope=${value}`
-            }
+            href={thumbnailReviewHref(value, productType)}
             scroll={false}
             className={className}
           >
@@ -1294,6 +1318,91 @@ function ScopeTabs({
         );
       })}
     </div>
+  );
+}
+
+function ClassificationTabs({
+  scope,
+  productType,
+  classifications,
+  disabled,
+}: {
+  scope: ThumbnailScope;
+  productType: string | null;
+  classifications: { id: string; label: string; count: number }[];
+  disabled: boolean;
+}) {
+  const options = [
+    {
+      id: null as string | null,
+      label: "All",
+      count: classifications.reduce((sum, row) => sum + row.count, 0),
+    },
+    ...classifications.map((row) => ({
+      id: row.id,
+      label: row.label,
+      count: row.count,
+    })),
+  ];
+  return (
+    <div
+      role="group"
+      aria-label="Product classification"
+      className="mt-3 flex flex-wrap items-center gap-1.5"
+    >
+      <span className="mr-1 text-[11px] font-bold uppercase tracking-[0.12em] text-[var(--foreground)]/45">
+        Classification
+      </span>
+      {options.map((option) => {
+        const active = option.id === productType;
+        const className = `inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm font-bold transition ${
+          active
+            ? "border-[var(--primary)] bg-[var(--primary)] text-white"
+            : "border-[var(--border)] bg-[var(--background)] text-[var(--foreground)]/70 hover:border-[var(--primary)]/50"
+        } ${disabled && !active ? "pointer-events-none opacity-40" : ""}`;
+        const body = (
+          <>
+            {option.label}
+            <span
+              className={`text-xs font-semibold ${
+                active ? "text-white/70" : "text-[var(--foreground)]/40"
+              }`}
+            >
+              {option.count}
+            </span>
+          </>
+        );
+        return active || disabled ? (
+          <span
+            key={option.id ?? "all"}
+            aria-current={active ? "page" : undefined}
+            className={className}
+          >
+            {body}
+          </span>
+        ) : (
+          <Link
+            key={option.id ?? "all"}
+            href={thumbnailReviewHref(scope, option.id)}
+            scroll={false}
+            className={className}
+          >
+            {body}
+          </Link>
+        );
+      })}
+    </div>
+  );
+}
+
+function ClassificationChip({ productType }: { productType: string }) {
+  return (
+    <span
+      title={productTypeLabel(productType)}
+      className="shrink-0 rounded-full bg-[var(--primary)]/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[var(--primary)]"
+    >
+      {productTypeLabel(productType)}
+    </span>
   );
 }
 

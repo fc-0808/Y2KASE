@@ -45,8 +45,13 @@ export type ApproveProposalOptions = {
  * — counters, lists and the batch generator — goes through this, so the number
  * on the "Generate all" button always matches the rows underneath it.
  */
-export function productScopeFilter(scope: ThumbnailScope): SQL {
-  return inArray(products.status, [...SCOPE_STATUSES[scope]]);
+export function productScopeFilter(
+  scope: ThumbnailScope,
+  productType?: string | null,
+): SQL {
+  const statuses = inArray(products.status, [...SCOPE_STATUSES[scope]]);
+  if (!productType) return statuses;
+  return and(statuses, eq(products.productType, productType)) ?? statuses;
 }
 
 /**
@@ -226,6 +231,8 @@ export type PendingProduct = {
   title: string;
   /** `active` | `draft` — drives the Draft badge on the card. */
   productStatus: string;
+  /** Catalog classification, e.g. `iphone_case` or `iphone_duo_case`. */
+  productType: string;
   currentUrl: string | null;
 };
 
@@ -235,12 +242,15 @@ export type PendingProduct = {
 export async function getPendingProducts(
   limit = 48,
   scope: ThumbnailScope = DEFAULT_THUMBNAIL_SCOPE,
+  productType?: string | null,
 ): Promise<PendingProduct[]> {
   const rows = await db
     .select({ id: products.id })
     .from(products)
     .leftJoin(thumbnailProposals, eq(thumbnailProposals.productId, products.id))
-    .where(and(productScopeFilter(scope), isNull(thumbnailProposals.id)))
+    .where(
+      and(productScopeFilter(scope, productType), isNull(thumbnailProposals.id)),
+    )
     .orderBy(asc(products.id))
     .limit(limit);
 
@@ -249,7 +259,7 @@ export async function getPendingProducts(
 
   const withImages = await db.query.products.findMany({
     where: inArray(products.id, ids),
-    columns: { id: true, slug: true, title: true, status: true },
+    columns: { id: true, slug: true, title: true, status: true, productType: true },
     with: {
       images: {
         columns: { url: true },
@@ -268,6 +278,7 @@ export async function getPendingProducts(
       slug: p.slug,
       title: p.title,
       productStatus: p.status,
+      productType: p.productType,
       currentUrl: p.images[0]?.url ?? null,
     }));
 }
@@ -279,6 +290,8 @@ export type ProposalQueueItem = {
   title: string;
   /** `active` | `draft` — an approved thumbnail on a draft isn't live yet. */
   productStatus: string;
+  /** Catalog classification, e.g. `iphone_case` or `iphone_duo_case`. */
+  productType: string;
   currentUrl: string | null;
   proposalUrl: string | null;
   /** Replaced previews Previous can restore. */
@@ -314,11 +327,14 @@ export const THUMBNAIL_QUEUE_LIST_CAP = 500;
 export async function getProposalQueue({
   status,
   scope,
+  productType,
   limit = THUMBNAIL_QUEUE_LIST_CAP,
   order,
 }: {
   status: "proposed" | "flagged" | "approved" | "skipped";
   scope: ThumbnailScope;
+  /** Catalog classification. Omit to include every type in the scope. */
+  productType?: string | null;
   /** Max rows to return. Defaults to {@link THUMBNAIL_QUEUE_LIST_CAP}. */
   limit?: number;
   /** "score" ranks the best candidates first; "recent" is most-recently-touched. */
@@ -333,12 +349,12 @@ export async function getProposalQueue({
         db
           .select({ id: products.id })
           .from(products)
-          .where(productScopeFilter(scope)),
+          .where(productScopeFilter(scope, productType)),
       ),
     ),
     with: {
       product: {
-        columns: { id: true, slug: true, title: true, status: true },
+        columns: { id: true, slug: true, title: true, status: true, productType: true },
         with: {
           images: {
             columns: { url: true },
@@ -359,6 +375,7 @@ export async function getProposalQueue({
       slug: r.product!.slug,
       title: r.product!.title,
       productStatus: r.product!.status,
+      productType: r.product!.productType,
       currentUrl: r.product!.images[0]?.url ?? null,
       proposalUrl: r.proposalUrl,
       previousCount: coerceThumbnailUrls(r.previousProposalUrls).length,
@@ -421,6 +438,7 @@ export type ThumbnailReviewCard = {
   slug: string;
   title: string;
   productStatus: string;
+  productType: string;
   currentUrl: string | null;
   proposalUrl: string | null;
   previousCount: number;
@@ -448,7 +466,7 @@ export async function getThumbnailReviewCard(
 ): Promise<ThumbnailReviewCard | null> {
   const product = await db.query.products.findFirst({
     where: eq(products.id, productId),
-    columns: { id: true, slug: true, title: true, status: true },
+    columns: { id: true, slug: true, title: true, status: true, productType: true },
     with: {
       images: {
         columns: { url: true },
@@ -479,6 +497,7 @@ export async function getThumbnailReviewCard(
     slug: product.slug,
     title: product.title,
     productStatus: product.status,
+    productType: product.productType,
     currentUrl: product.images[0]?.url ?? null,
     proposalUrl,
     previousCount: coerceThumbnailUrls(row?.previousProposalUrls).length,
@@ -681,6 +700,7 @@ export type ThumbnailQueueStats = {
 /** Queue counters for the review page header and the Products nav badge. */
 export async function getThumbnailQueueStats(
   scope: ThumbnailScope = DEFAULT_THUMBNAIL_SCOPE,
+  productType?: string | null,
 ): Promise<ThumbnailQueueStats> {
   const [statusRows, pendingRow, retryableRow] = await Promise.all([
     db
@@ -690,7 +710,7 @@ export async function getThumbnailQueueStats(
       })
       .from(thumbnailProposals)
       .innerJoin(products, eq(products.id, thumbnailProposals.productId))
-      .where(productScopeFilter(scope))
+      .where(productScopeFilter(scope, productType))
       .groupBy(thumbnailProposals.status),
     db
       .select({ count: sql<number>`count(*)::int` })
@@ -699,12 +719,22 @@ export async function getThumbnailQueueStats(
         thumbnailProposals,
         eq(thumbnailProposals.productId, products.id),
       )
-      .where(and(productScopeFilter(scope), isNull(thumbnailProposals.id))),
+      .where(
+        and(
+          productScopeFilter(scope, productType),
+          isNull(thumbnailProposals.id),
+        ),
+      ),
     db
       .select({ count: sql<number>`count(*)::int` })
       .from(thumbnailProposals)
       .innerJoin(products, eq(products.id, thumbnailProposals.productId))
-      .where(and(productScopeFilter(scope), autoRetryableProposalFilter())),
+      .where(
+        and(
+          productScopeFilter(scope, productType),
+          autoRetryableProposalFilter(),
+        ),
+      ),
   ]);
 
   const by = Object.fromEntries(statusRows.map((r) => [r.status, r.count]));
@@ -719,15 +749,32 @@ export async function getThumbnailQueueStats(
 }
 
 /** How many products each scope covers, for the scope selector's counts. */
-export async function getScopeCounts(): Promise<Record<ThumbnailScope, number>> {
+export async function getScopeCounts(
+  productType?: string | null,
+): Promise<Record<ThumbnailScope, number>> {
   const rows = await db
     .select({ status: products.status, count: sql<number>`count(*)::int` })
     .from(products)
-    .where(productScopeFilter("all"))
+    .where(productScopeFilter("all", productType))
     .groupBy(products.status);
 
   const by = Object.fromEntries(rows.map((r) => [r.status, r.count]));
   const active = by["active"] ?? 0;
   const draft = by["draft"] ?? 0;
   return { all: active + draft, active, draft };
+}
+
+/** How many in-scope products belong to each catalog classification. */
+export async function getThumbnailTypeCounts(
+  scope: ThumbnailScope = DEFAULT_THUMBNAIL_SCOPE,
+): Promise<{ productType: string; count: number }[]> {
+  const rows = await db
+    .select({
+      productType: products.productType,
+      count: sql<number>`count(*)::int`,
+    })
+    .from(products)
+    .where(productScopeFilter(scope))
+    .groupBy(products.productType);
+  return rows.filter((row) => row.count > 0);
 }

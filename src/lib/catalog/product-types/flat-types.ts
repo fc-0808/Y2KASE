@@ -28,6 +28,7 @@ const USD_BASE: Record<string, number> = {
   kindle_case: 21.99,
   watch_band: 14.99,
   apple_accessory: 12.99,
+  sticker: 6.99,
 };
 
 /** Rough FX multipliers from USD, matching the currencies the store supports. */
@@ -193,4 +194,12 @@ export const appleAccessoryType = flatType({
   description:
     "AirTag holders, chargers and other accessories — one universal flat price.",
   noun: "Accessory",
+});
+
+export const stickerType = flatType({
+  id: "sticker",
+  label: "Sticker Sheet",
+  description:
+    "Clear character sticker sheets — one universal flat price, no device fit.",
+  noun: "Sticker Sheet",
 });

@@ -11,6 +11,8 @@
  * (server) and its toolbar (client) both need the vocabulary, and the Drizzle
  * predicate that consumes it lives next to the queries in `./thumbnails`.
  */
+import type { ProductTypeId } from "@/lib/catalog/types";
+import { listProductTypes } from "@/lib/catalog/product-types";
 
 export const THUMBNAIL_SCOPES = ["all", "active", "draft"] as const;
 
@@ -51,4 +53,34 @@ export function parseThumbnailScope(
   return THUMBNAIL_SCOPES.includes(value as ThumbnailScope)
     ? (value as ThumbnailScope)
     : DEFAULT_THUMBNAIL_SCOPE;
+}
+
+const THUMBNAIL_PRODUCT_TYPES = new Set<string>(
+  listProductTypes().map((type) => type.id),
+);
+
+/**
+ * Narrow an untrusted `?type=` value. `null` means every classification.
+ * Unknown values fall back to every classification rather than an empty queue.
+ */
+export function parseThumbnailProductType(
+  raw: string | string[] | undefined,
+): ProductTypeId | null {
+  const value = Array.isArray(raw) ? raw[0] : raw;
+  if (!value || value === "all") return null;
+  return THUMBNAIL_PRODUCT_TYPES.has(value) ? (value as ProductTypeId) : null;
+}
+
+/** Review URL that keeps the status scope and the product classification. */
+export function thumbnailReviewHref(
+  scope: ThumbnailScope,
+  productType: string | null,
+): string {
+  const params = new URLSearchParams();
+  if (scope !== DEFAULT_THUMBNAIL_SCOPE) params.set("scope", scope);
+  if (productType) params.set("type", productType);
+  const query = params.toString();
+  return query
+    ? `/admin/products/thumbnails?${query}`
+    : "/admin/products/thumbnails";
 }

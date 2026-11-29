@@ -85,6 +85,7 @@ import {
   type CropRect,
 } from "@/lib/admin/thumbnails-generate";
 import {
+  parseThumbnailProductType,
   parseThumbnailScope,
   DEFAULT_THUMBNAIL_SCOPE,
   type ThumbnailScope,
@@ -1749,6 +1750,7 @@ export async function readThumbnailReviewCard(productId: number) {
 export async function generateThumbnailProposals(
   limit = 5,
   scope: ThumbnailScope = DEFAULT_THUMBNAIL_SCOPE,
+  productType?: string | null,
 ): Promise<
   ActionResult & { changed: number; proposed: number; products: GeneratedThumbnail[] }
 > {
@@ -1763,7 +1765,11 @@ export async function generateThumbnailProposals(
   }
   try {
     const { processed, proposed, flagged, local, generative, products } =
-      await generateProposalsForPending(limit, parseThumbnailScope(scope));
+      await generateProposalsForPending(
+        limit,
+        parseThumbnailScope(scope),
+        parseThumbnailProductType(productType ?? undefined),
+      );
     revalidatePath("/admin/products/thumbnails");
     revalidatePath("/admin/products");
     return {

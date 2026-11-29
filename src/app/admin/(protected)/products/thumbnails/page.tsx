@@ -7,9 +7,14 @@ import {
   getPendingProducts,
   getProposalQueue,
   getScopeCounts,
+  getThumbnailTypeCounts,
   THUMBNAIL_QUEUE_LIST_CAP,
 } from "@/lib/admin/thumbnails";
-import { parseThumbnailScope } from "@/lib/admin/thumbnail-scope";
+import {
+  parseThumbnailProductType,
+  parseThumbnailScope,
+} from "@/lib/admin/thumbnail-scope";
+import { productTypeLabel } from "@/lib/catalog/product-types";
 import { ThumbnailsReview } from "./ThumbnailsReview";
 
 export const metadata: Metadata = { title: "Admin · Thumbnail review" };
@@ -21,9 +26,11 @@ export const maxDuration = 300;
 export default async function ThumbnailReviewPage({
   searchParams,
 }: {
-  searchParams: Promise<{ scope?: string | string[] }>;
+  searchParams: Promise<{ scope?: string | string[]; type?: string | string[] }>;
 }) {
-  const scope = parseThumbnailScope((await searchParams).scope);
+  const params = await searchParams;
+  const scope = parseThumbnailScope(params.scope);
+  const productType = parseThumbnailProductType(params.type);
 
   if (!isDbConfigured()) {
     return (
@@ -38,29 +45,33 @@ export default async function ThumbnailReviewPage({
 
   // Load each status bucket up to the shared cap so section lists stay in
   // lockstep with header stats (the old hard-coded 60 silently hid live rows).
-  const [proposedRows, flagged, approved, stats, pending, scopeCounts] =
+  const [proposedRows, flagged, approved, stats, pending, scopeCounts, typeCounts] =
     await Promise.all([
       getProposalQueue({
         status: "proposed",
         scope,
+        productType,
         limit: THUMBNAIL_QUEUE_LIST_CAP,
         order: "score",
       }),
       getProposalQueue({
         status: "flagged",
         scope,
+        productType,
         limit: THUMBNAIL_QUEUE_LIST_CAP,
         order: "recent",
       }),
       getProposalQueue({
         status: "approved",
         scope,
+        productType,
         limit: THUMBNAIL_QUEUE_LIST_CAP,
         order: "recent",
       }),
-      getThumbnailQueueStats(scope),
-      getPendingProducts(48, scope),
-      getScopeCounts(),
+      getThumbnailQueueStats(scope, productType),
+      getPendingProducts(48, scope, productType),
+      getScopeCounts(productType),
+      getThumbnailTypeCounts(scope),
     ]);
 
   // A "proposed" row without a preview can't be reviewed — treat it as absent
@@ -89,6 +100,12 @@ export default async function ThumbnailReviewPage({
       <div className="mt-6">
         <ThumbnailsReview
           scope={scope}
+          productType={productType}
+          classifications={typeCounts.map((row) => ({
+            id: row.productType,
+            label: productTypeLabel(row.productType),
+            count: row.count,
+          }))}
           scopeCounts={scopeCounts}
           items={items}
           flagged={flagged}

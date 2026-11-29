@@ -322,6 +322,7 @@ export async function generateProposalForProduct(
 export async function generateProposalsForPending(
   limit: number,
   scope: ThumbnailScope = DEFAULT_THUMBNAIL_SCOPE,
+  productType?: string | null,
 ): Promise<GenerateResult> {
   const candidates = await db
     .select({ id: products.id, reason: thumbnailProposals.reason })
@@ -329,7 +330,7 @@ export async function generateProposalsForPending(
     .leftJoin(thumbnailProposals, eq(thumbnailProposals.productId, products.id))
     .where(
       and(
-        productScopeFilter(scope),
+        productScopeFilter(scope, productType),
         or(isNull(thumbnailProposals.id), autoRetryableProposalFilter()),
       ),
     )
