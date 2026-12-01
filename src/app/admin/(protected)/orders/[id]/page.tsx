@@ -194,10 +194,10 @@ export default async function AdminOrderDetailPage({
               </p>
             )}
             {order.phone ? (
-              <p className="mt-1 font-semibold">
+              <p className="break-all text-[var(--foreground)]/60">
                 <a
                   href={`tel:${order.phone}`}
-                  className="hover:text-[var(--primary)]"
+                  className="text-inherit hover:text-[var(--primary)]"
                 >
                   {order.phone}
                 </a>
@@ -245,7 +245,7 @@ export default async function AdminOrderDetailPage({
                     <br />
                     <a
                       href={`tel:${order.phone}`}
-                      className="font-semibold text-[var(--foreground)] hover:text-[var(--primary)]"
+                      className="text-inherit hover:text-[var(--primary)]"
                     >
                       {order.phone}
                     </a>
@@ -255,7 +255,7 @@ export default async function AdminOrderDetailPage({
             ) : order.phone ? (
               <a
                 href={`tel:${order.phone}`}
-                className="font-semibold hover:text-[var(--primary)]"
+                className="text-[var(--foreground)]/70 hover:text-[var(--primary)]"
               >
                 {order.phone}
               </a>

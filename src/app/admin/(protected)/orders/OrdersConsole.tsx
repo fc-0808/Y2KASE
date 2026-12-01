@@ -88,7 +88,7 @@ export function OrdersConsole({ orders }: { orders: OrderRow[] }) {
                     {customer.text}
                   </span>
                   {o.phone ? (
-                    <span className="mt-0.5 block truncate text-xs font-semibold text-[var(--foreground)]/70">
+                    <span className="mt-0.5 block truncate text-xs text-[var(--foreground)]/55">
                       {o.phone}
                     </span>
                   ) : null}
