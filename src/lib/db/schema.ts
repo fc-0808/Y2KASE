@@ -136,6 +136,12 @@ export const orders = pgTable(
       onDelete: "set null",
     }),
     email: text("email").notNull(),
+    /**
+     * Buyer phone from Stripe Checkout (`customer_details.phone`).
+     * Null until that Checkout Session has been read. An empty string means
+     * the session had no number, so the admin order page does not ask again.
+     */
+    phone: text("phone"),
     /** pending | paid | shipped | delivered | cancelled | refunded */
     status: text("status").notNull().default("pending"),
     /**

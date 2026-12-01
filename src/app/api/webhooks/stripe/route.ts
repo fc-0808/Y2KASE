@@ -25,6 +25,7 @@ import { getStripe } from "@/lib/stripe";
 import { sendOrderConfirmationOnce } from "@/lib/email";
 import { sendCapiPurchase } from "@/lib/analytics/meta-capi";
 import { normalizeEmail } from "@/lib/email-address";
+import { phoneFromCheckoutSession } from "@/lib/orders/checkout-phone";
 
 export const runtime = "nodejs";
 
@@ -121,15 +122,20 @@ function orderIdFrom(session: Stripe.Checkout.Session): number | null {
  */
 function contactFrom(session: Stripe.Checkout.Session): {
   email?: string;
+  phone?: string;
   shippingAddress?: NonNullable<(typeof orders.$inferInsert)["shippingAddress"]>;
 } {
   const patch: {
     email?: string;
+    phone?: string;
     shippingAddress?: NonNullable<(typeof orders.$inferInsert)["shippingAddress"]>;
   } = {};
 
   const email = session.customer_details?.email ?? session.customer_email;
   if (email) patch.email = normalizeEmail(email);
+
+  const phone = phoneFromCheckoutSession(session);
+  if (phone) patch.phone = phone;
 
   const shipping = session.collected_information?.shipping_details ?? null;
   const address = shipping?.address;

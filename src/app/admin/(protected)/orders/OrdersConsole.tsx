@@ -87,6 +87,11 @@ export function OrdersConsole({ orders }: { orders: OrderRow[] }) {
                   >
                     {customer.text}
                   </span>
+                  {o.phone ? (
+                    <span className="mt-0.5 block truncate text-xs font-semibold text-[var(--foreground)]/70">
+                      {o.phone}
+                    </span>
+                  ) : null}
                   {customer.muted && o.geoCountry && (
                     <span className="mt-0.5 block truncate text-xs not-italic text-[var(--foreground)]/40">
                       {countryFlag(o.geoCountry)} {countryName(o.geoCountry)}

@@ -14,6 +14,10 @@ import { orders } from "@/lib/db/schema";
 import type { Order, OrderItem } from "@/lib/db/schema";
 import { ORDER_STATUSES, type OrderStatus } from "@/lib/admin/order-status";
 import { canonicalOrderNumber } from "@/lib/orders/number";
+import {
+  applyRememberedPhones,
+  backfillCheckoutPhones,
+} from "@/lib/orders/checkout-phone";
 
 export { ORDER_STATUSES, type OrderStatus };
 
@@ -148,7 +152,12 @@ async function findVisibleOrder(
       user: { columns: { id: true, name: true, email: true } },
     },
   });
-  return row ?? null;
+  if (!row) return null;
+  const [withPhone] = applyRememberedPhones(
+    [row],
+    await backfillCheckoutPhones([row]),
+  );
+  return withPhone ?? null;
 }
 
 export async function getOrderById(id: number): Promise<OrderWithDetail | null> {

@@ -193,6 +193,16 @@ export default async function AdminOrderDetailPage({
                   : "Awaiting payment — email arrives when the customer pays"}
               </p>
             )}
+            {order.phone ? (
+              <p className="mt-1 font-semibold">
+                <a
+                  href={`tel:${order.phone}`}
+                  className="hover:text-[var(--primary)]"
+                >
+                  {order.phone}
+                </a>
+              </p>
+            ) : null}
             {order.geoCountry && (
               <p className="mt-1 text-xs text-[var(--foreground)]/50">
                 {countryFlag(order.geoCountry)} {countryName(order.geoCountry)}
@@ -230,7 +240,25 @@ export default async function AdminOrderDetailPage({
                   .join(", ")}
                 <br />
                 {addr.country}
+                {order.phone ? (
+                  <>
+                    <br />
+                    <a
+                      href={`tel:${order.phone}`}
+                      className="font-semibold text-[var(--foreground)] hover:text-[var(--primary)]"
+                    >
+                      {order.phone}
+                    </a>
+                  </>
+                ) : null}
               </address>
+            ) : order.phone ? (
+              <a
+                href={`tel:${order.phone}`}
+                className="font-semibold hover:text-[var(--primary)]"
+              >
+                {order.phone}
+              </a>
             ) : (
               <p className="text-[var(--foreground)]/50">No address on file.</p>
             )}
