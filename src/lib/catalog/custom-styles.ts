@@ -574,9 +574,12 @@ export function recoverCustomImageLinks(
 }
 
 /**
- * Assign a photo to one Style value (canonical or custom). One photo, one
- * variation: linking a custom row to an image both tags that image and
- * clears any other custom row that pointed at it.
+ * Assign a photo to one Style value (canonical or custom).
+ *
+ * A photo still depicts one variation. Canonical bundles ("Case + Charm",
+ * "Case Only", …) may sit on every photo that shows that configuration.
+ * A custom variation is one product, so it stays linked to one photo:
+ * tagging it moves that row and clears the label from the others.
  */
 export function setImageVariationTag(input: {
   imageId: number;
@@ -601,7 +604,10 @@ export function setImageVariationTag(input: {
     ? normalizeImageStyleTags([input.style], input.offered)
     : [];
 
-  if (input.style) {
+  const customLabel =
+    input.style != null &&
+    input.customStyles.some((style) => style.label === input.style);
+  if (input.style && customLabel) {
     for (const id of input.imageIds) {
       if (id === input.imageId) continue;
       if (tags[id][0] === input.style) tags[id] = [];

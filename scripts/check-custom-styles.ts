@@ -271,6 +271,24 @@ test("price presets are this device type's live tiers, unique by amount", () => 
   assert.equal(isDevicePricePreset("airpod_case", "USD", 19.99), false);
 });
 
+test("Case + Charm can stay on more than one photo", () => {
+  const result = setImageVariationTag({
+    imageId: 2,
+    style: "Case + Charm",
+    customStyles: [],
+    imageIds: [1, 2, 3],
+    tagsByImageId: {
+      1: ["Case + Charm"],
+      2: ["Case Only"],
+      3: ["Case + Charm"],
+    },
+    offered: ["Case + Charm", "Case Only", "Charm Only"],
+  });
+  assert.deepEqual(result.tagsByImageId[1], ["Case + Charm"]);
+  assert.deepEqual(result.tagsByImageId[2], ["Case + Charm"]);
+  assert.deepEqual(result.tagsByImageId[3], ["Case + Charm"]);
+});
+
 test("linking a photo tags it and clears the previous custom that owned it", () => {
   const result = setImageVariationTag({
     imageId: 2,
@@ -286,6 +304,22 @@ test("linking a photo tags it and clears the previous custom that owned it", () 
   assert.equal(result.customStyles[0].imageId, null);
   assert.equal(result.customStyles[1].imageId, 2);
   assert.deepEqual(result.tagsByImageId[2], ["Kuromi + Charm"]);
+});
+
+test("a custom variation still moves onto the newly linked photo", () => {
+  const result = setImageVariationTag({
+    imageId: 3,
+    style: "Kuromi + Charm",
+    customStyles: [
+      { id: "b", label: "Kuromi + Charm", price: 34.99, imageId: 1 },
+    ],
+    imageIds: [1, 3],
+    tagsByImageId: { 1: ["Kuromi + Charm"], 3: [] },
+    offered: ["Kuromi + Charm"],
+  });
+  assert.deepEqual(result.tagsByImageId[1], []);
+  assert.deepEqual(result.tagsByImageId[3], ["Kuromi + Charm"]);
+  assert.equal(result.customStyles[0].imageId, 3);
 });
 
 test("applyCustomImageTags makes the picker the source of truth on write", () => {
