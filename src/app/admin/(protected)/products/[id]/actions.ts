@@ -65,10 +65,6 @@ import {
   type TitleProposalResult,
 } from "@/lib/catalog/listing-title-service";
 import { getAdminCollectionOptions } from "@/lib/collections";
-import {
-  alignProductHandle,
-  type HandleAlignment,
-} from "@/lib/catalog/product-slug";
 
 export type SaveProductPayload = {
   productId: number;
@@ -253,7 +249,6 @@ export async function updateProductTitle(
     .where(eq(products.id, productId));
 
   const filing = await refileProduct(productId);
-  const handle = await alignProductHandle(productId);
   await revalidateBrandSurfaces(productId);
 
   const fromTitle = classifyBrandContext([title]);
@@ -271,7 +266,7 @@ export async function updateProductTitle(
 
   return {
     ok: true,
-    message: `Title updated.${describeFiling(filing)}${describeHandleMove(handle)}`,
+    message: `Title updated.${describeFiling(filing)}`,
     title,
     brandHint: disagrees ? (fromTitle.character ?? fromTitle.brand) : null,
   };
@@ -380,12 +375,11 @@ export async function applyTitleProposal(
     .where(eq(products.id, productId));
 
   const filing = await refileProduct(productId);
-  const handle = await alignProductHandle(productId);
   await revalidateBrandSurfaces(productId);
 
   return {
     ok: true,
-    message: `Title updated.${brandNote}${describeFiling(filing)}${describeHandleMove(handle)}`,
+    message: `Title updated.${brandNote}${describeFiling(filing)}`,
     title: validated.title,
     brandHint: null,
   };
@@ -419,12 +413,6 @@ function describeFiling(filing: RefileResult): string {
   }
   if (filing.held) parts.push(HELD_REASON[filing.held]);
   return parts.length > 0 ? ` ${parts.join(" ")}` : "";
-}
-
-/** The old address keeps working. Say so, because the URL the operator had open just moved. */
-function describeHandleMove(handle: HandleAlignment): string {
-  if (!handle.renamed) return "";
-  return ` Public URL is now /products/${handle.to}. /products/${handle.from} redirects there.`;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1112,7 +1100,6 @@ export async function applyListingEnrichment(
     .where(eq(products.id, productId));
 
   const filing = await refileProduct(productId);
-  const handle = await alignProductHandle(productId);
   await revalidateBrandSurfaces(productId);
 
   const membership = await db.query.products.findFirst({
@@ -1123,7 +1110,7 @@ export async function applyListingEnrichment(
 
   return {
     ok: true,
-    message: `Listing updated.${describeFiling(filing)}${describeHandleMove(handle)}`,
+    message: `Listing updated.${describeFiling(filing)}`,
     title: validated.title,
     collectionIds: membership?.collections.map((row) => row.collectionId) ?? [],
   };
