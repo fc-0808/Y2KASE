@@ -1075,7 +1075,12 @@ function IndividualWorkspace({
                         : "hover:bg-[var(--muted)]/50"
                     }`}
                   >
-                    <ProductThumb url={leadImageUrl(d.media)} size="sm" />
+                    <ThumbnailPair
+                      current={p.currentThumbnailUrl}
+                      proposed={p.proposedThumbnailUrl}
+                      proposedStatus={p.proposedThumbnailStatus}
+                      size="sm"
+                    />
                     <div className="min-w-0 flex-1">
                       <p className="line-clamp-2 text-sm font-semibold leading-snug">
                         {p.title}
@@ -1119,7 +1124,12 @@ function IndividualWorkspace({
             <div className="space-y-4">
               <div className="flex items-start justify-between gap-3">
                 <div className="flex min-w-0 items-start gap-3">
-                  <ProductThumb url={leadImageUrl(active.media)} size="md" />
+                  <ThumbnailPair
+                    current={activeMeta.currentThumbnailUrl}
+                    proposed={activeMeta.proposedThumbnailUrl}
+                    proposedStatus={activeMeta.proposedThumbnailStatus}
+                    size="md"
+                  />
                   <div className="min-w-0">
                     <h3 className="line-clamp-2 text-base font-black leading-snug">
                       {activeMeta.title}
@@ -2190,11 +2200,42 @@ function Toggle({
 // ─────────────────────────────────────────────────────────────────────────────
 // Draft helpers
 // ─────────────────────────────────────────────────────────────────────────────
-function leadImageUrl(media: MediaItem[]): string | null {
-  for (const item of media) {
-    if (item.kind === "image") return item.url;
-  }
-  return null;
+function proposedThumbLabel(status: string | null): string {
+  if (status === "approved") return "Generated";
+  if (status === "flagged") return "Flagged";
+  return "Proposed";
+}
+
+function ThumbnailPair({
+  current,
+  proposed,
+  proposedStatus,
+  size,
+}: {
+  current: string | null;
+  proposed: string | null;
+  proposedStatus: string | null;
+  size: "sm" | "md";
+}) {
+  const showProposed = Boolean(proposed && proposed !== current);
+  return (
+    <div className="flex shrink-0 gap-1.5">
+      <figure className="flex flex-col items-center gap-1">
+        <ProductThumb url={current} size={size} />
+        <figcaption className="text-[9px] font-bold uppercase tracking-wide text-[var(--foreground)]/45">
+          Current
+        </figcaption>
+      </figure>
+      {showProposed && (
+        <figure className="flex flex-col items-center gap-1">
+          <ProductThumb url={proposed} size={size} proposed />
+          <figcaption className="text-[9px] font-bold uppercase tracking-wide text-amber-700">
+            {proposedThumbLabel(proposedStatus)}
+          </figcaption>
+        </figure>
+      )}
+    </div>
+  );
 }
 
 function brandFeatureLabel(
@@ -2211,11 +2252,21 @@ function brandFeatureLabel(
   return brand.name;
 }
 
-function ProductThumb({ url, size }: { url: string | null; size: "sm" | "md" }) {
-  const box = size === "md" ? "h-16 w-16" : "h-14 w-14";
+function ProductThumb({
+  url,
+  size,
+  proposed = false,
+}: {
+  url: string | null;
+  size: "sm" | "md";
+  proposed?: boolean;
+}) {
+  const box = size === "md" ? "h-16 w-16" : "h-12 w-12";
   return (
     <div
-      className={`relative ${box} shrink-0 overflow-hidden rounded-lg bg-white ring-1 ring-[var(--border)]`}
+      className={`relative ${box} shrink-0 overflow-hidden rounded-lg bg-white ring-1 ${
+        proposed ? "ring-amber-300" : "ring-[var(--border)]"
+      }`}
     >
       {url && (
         <Image

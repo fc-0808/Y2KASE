@@ -15,6 +15,7 @@ import {
   productOptions,
   productCollections,
   collections,
+  thumbnailProposals,
 } from "@/lib/db/schema";
 import { MAGSAFE_TAG, applyMagSafeCopy, removeMagSafeCopy } from "@/lib/catalog/magsafe";
 import { MAGNETIC_RING_TAG } from "@/lib/catalog/magnetic-ring";
@@ -1572,6 +1573,11 @@ export type BulkEditProduct = {
   collectionIds: number[];
   colors: string[];
   motifs: string[];
+  /** Gallery hero shoppers see now. */
+  currentThumbnailUrl: string | null;
+  /** Generated preview, when one has been saved. */
+  proposedThumbnailUrl: string | null;
+  proposedThumbnailStatus: string | null;
 };
 
 /** Brands and collections the bulk editor can assign. Loaded once per open. */
@@ -1655,7 +1661,7 @@ export async function getBulkEditProducts(ids: number[]): Promise<{
     return { products: [], catalog: await getBulkCatalogOptions() };
   }
 
-  const [rows, catalog] = await Promise.all([
+  const [rows, catalog, proposalRows] = await Promise.all([
     db.query.products.findMany({
     where: inArray(products.id, wanted),
     columns: {
@@ -1693,7 +1699,18 @@ export async function getBulkEditProducts(ids: number[]): Promise<{
     },
   }),
     getBulkCatalogOptions(),
+    db
+      .select({
+        productId: thumbnailProposals.productId,
+        status: thumbnailProposals.status,
+        proposalUrl: thumbnailProposals.proposalUrl,
+      })
+      .from(thumbnailProposals)
+      .where(inArray(thumbnailProposals.productId, wanted)),
   ]);
+  const proposalById = new Map(
+    proposalRows.map((row) => [row.productId, row]),
+  );
 
   return {
     catalog,
@@ -1740,6 +1757,9 @@ export async function getBulkEditProducts(ids: number[]): Promise<{
       collectionIds: p.collections.map((row) => row.collectionId),
       colors: p.colors ?? [],
       motifs: p.motifs ?? [],
+      currentThumbnailUrl: p.images[0]?.url ?? null,
+      proposedThumbnailUrl: proposalById.get(p.id)?.proposalUrl ?? null,
+      proposedThumbnailStatus: proposalById.get(p.id)?.status ?? null,
     };
     }),
   };
