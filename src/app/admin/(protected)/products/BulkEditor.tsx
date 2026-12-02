@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import {
   X,
@@ -18,6 +19,7 @@ import {
   Eye,
   EyeOff,
   Images,
+  Undo2,
   Users,
   SquarePen,
   TriangleAlert,
@@ -126,6 +128,9 @@ export function BulkEditor({
 }) {
   const [mode, setMode] = useState<Mode>("all");
   const count = productIds.length;
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  const closeAction = useRef<() => void>(() => onCloseRef.current());
 
   return (
     <div className="fixed inset-0 z-[80] flex items-end justify-center bg-black/40 p-0 sm:items-center sm:p-4">
@@ -157,7 +162,7 @@ export function BulkEditor({
           </div>
 
           <button
-            onClick={onClose}
+            onClick={() => closeAction.current()}
             className="grid h-9 w-9 place-items-center rounded-full hover:bg-[var(--muted)]"
             aria-label="Close"
           >
@@ -177,6 +182,9 @@ export function BulkEditor({
             productIds={productIds}
             onClose={onClose}
             onSaved={onSaved}
+            bindClose={(action) => {
+              closeAction.current = action;
+            }}
           />
         )}
       </div>
@@ -571,10 +579,12 @@ function IndividualWorkspace({
   productIds,
   onClose,
   onSaved,
+  bindClose,
 }: {
   productIds: number[];
   onClose: () => void;
   onSaved: (result: { ok: boolean; message: string }) => void;
+  bindClose: (action: () => void) => void;
 }) {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -595,7 +605,23 @@ function IndividualWorkspace({
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [checked, setChecked] = useState<Set<number>>(new Set());
+  const [undoCount, setUndoCount] = useState(0);
   const savingRef = useRef(false);
+  const saveQueued = useRef(false);
+  const inflightSave = useRef<Promise<void> | null>(null);
+  const saveGen = useRef(0);
+  const failedSave = useRef<string | null>(null);
+  const undoStack = useRef<{ id: number; draft: Draft }[]>([]);
+  const lastUndoAt = useRef(0);
+  const draftsRef = useRef(drafts);
+  const baselineRef = useRef(baseline);
+  const orderRef = useRef(order);
+  const metaRef = useRef(meta);
+  draftsRef.current = drafts;
+  baselineRef.current = baseline;
+  orderRef.current = order;
+  metaRef.current = meta;
+  const router = useRouter();
 
   useEffect(() => {
     let cancelled = false;
@@ -649,7 +675,32 @@ function IndividualWorkspace({
 
   function updateActive(patch: Partial<Draft>) {
     if (activeId == null) return;
-    setDrafts((prev) => ({ ...prev, [activeId]: { ...prev[activeId], ...patch } }));
+    const current = drafts[activeId];
+    if (!current) return;
+    const now = Date.now();
+    const previous = undoStack.current[undoStack.current.length - 1];
+    const sameBurst =
+      previous?.id === activeId && now - lastUndoAt.current < 700;
+    if (!sameBurst) {
+      undoStack.current.push({ id: activeId, draft: structuredClone(current) });
+      if (undoStack.current.length > 40) undoStack.current.shift();
+      setUndoCount(undoStack.current.length);
+    }
+    lastUndoAt.current = now;
+    setDrafts((prev) => ({
+      ...prev,
+      [activeId]: { ...prev[activeId], ...patch },
+    }));
+  }
+
+  function undo() {
+    const entry = undoStack.current.pop();
+    setUndoCount(undoStack.current.length);
+    if (!entry) return;
+    setDrafts((prev) => ({ ...prev, [entry.id]: entry.draft }));
+    setActiveId(entry.id);
+    setSaveError(null);
+    failedSave.current = null;
   }
 
   function syncMediaToCustom(
@@ -797,35 +848,57 @@ function IndividualWorkspace({
     setCropTarget({ productId: activeId, imageId: item.id });
   }
 
-  async function handleSaveAll() {
-    if (savingRef.current) return;
-    setSaveError(null);
-    for (const id of order) {
-      if (!dirtyIds.has(id)) continue;
-      const draft = drafts[id];
-      const productType = meta[id]?.productType;
+  function persistDirty(): Promise<void> {
+    if (savingRef.current) {
+      saveQueued.current = true;
+      return inflightSave.current ?? Promise.resolve();
+    }
+    const run = writeDirty();
+    inflightSave.current = run;
+    return run;
+  }
+
+  async function writeDirty() {
+    const currentDrafts = draftsRef.current;
+    const currentBaseline = baselineRef.current;
+    const ids = orderRef.current.filter(
+      (id) =>
+        currentDrafts[id] &&
+        serializeDraft(currentDrafts[id]) !== currentBaseline[id],
+    );
+    if (ids.length === 0) return;
+    const signature = ids
+      .map((id) => `${id}:${serializeDraft(currentDrafts[id])}`)
+      .join("|");
+    if (failedSave.current === signature) return;
+
+    for (const id of ids) {
+      const draft = currentDrafts[id];
+      const productType = metaRef.current[id]?.productType;
       if (!draft?.containsMultipleProducts || !productType) continue;
       const validated = validateCustomStylesDraft(draft.customStyles, {
         productType,
       });
       if (!validated.ok) {
+        failedSave.current = signature;
         selectProduct(id);
         setSaveError(validated.message);
         return;
       }
     }
-    const items: PerProductSave[] = order
-      .filter((id) => dirtyIds.has(id))
-      .map((id) => toPerProductSave(id, drafts[id]));
-    if (items.length === 0) {
-      setSaveError("No changes to save.");
-      return;
-    }
+
+    failedSave.current = null;
     savingRef.current = true;
     setSaving(true);
+    setSaveError(null);
+    const gen = ++saveGen.current;
     try {
-      const res = await bulkSaveProducts(items);
+      const res = await bulkSaveProducts(
+        ids.map((id) => toPerProductSave(id, currentDrafts[id])),
+      );
+      if (gen !== saveGen.current) return;
       if (!res.ok) {
+        failedSave.current = signature;
         const detail =
           res.failed.length > 0
             ? res.failed.map((failure) => failure.message).join(" ")
@@ -833,14 +906,57 @@ function IndividualWorkspace({
         setSaveError(detail || "Save failed.");
         return;
       }
-      onSaved(res);
+      setBaseline((prev) => {
+        const next = { ...prev };
+        for (const id of ids) {
+          const now = draftsRef.current[id];
+          if (now && serializeDraft(now) === serializeDraft(currentDrafts[id])) {
+            next[id] = serializeDraft(now);
+          }
+        }
+        return next;
+      });
     } catch (err) {
-      setSaveError(err instanceof Error ? err.message : "Save failed.");
+      if (gen === saveGen.current) {
+        failedSave.current = signature;
+        setSaveError(err instanceof Error ? err.message : "Save failed.");
+      }
     } finally {
       savingRef.current = false;
       setSaving(false);
+      inflightSave.current = null;
+      if (saveQueued.current) {
+        saveQueued.current = false;
+        await persistDirty();
+      }
     }
   }
+
+  useEffect(() => {
+    if (loading) return;
+    const pending = order.some(
+      (id) =>
+        drafts[id] && serializeDraft(drafts[id]) !== baseline[id],
+    );
+    if (!pending) return;
+    const timer = window.setTimeout(() => {
+      void persistDirty();
+    }, 400);
+    return () => window.clearTimeout(timer);
+  }, [loading, drafts, baseline, order]);
+
+  function closeEditor() {
+    void (async () => {
+      await persistDirty();
+      router.refresh();
+      onClose();
+    })();
+  }
+
+  useEffect(() => {
+    bindClose(closeEditor);
+    return () => bindClose(onClose);
+  });
 
   function toggleChecked(id: number) {
     setChecked((prev) => {
@@ -881,6 +997,10 @@ function IndividualWorkspace({
     } finally {
       savingRef.current = false;
       setSaving(false);
+      if (saveQueued.current) {
+        saveQueued.current = false;
+        void persistDirty();
+      }
     }
   }
 
@@ -1290,31 +1410,44 @@ function IndividualWorkspace({
       )}
 
       <FooterBar
-        onClose={onClose}
+        onClose={closeEditor}
+        closeLabel="Close"
         primaryLabel={
-          saving
-            ? `Saving ${dirtyIds.size}…`
-            : `Save ${dirtyIds.size} change${dirtyIds.size === 1 ? "" : "s"}`
+          saveError
+            ? "Retry save"
+            : saving || dirtyIds.size > 0
+              ? "Saving…"
+              : "Saved"
         }
-        onPrimary={() => void handleSaveAll()}
-        disabled={dirtyIds.size === 0 || saving}
-        pending={saving}
+        onPrimary={() => {
+          failedSave.current = null;
+          void persistDirty();
+        }}
+        disabled={!saveError && (dirtyIds.size === 0 || saving)}
+        pending={saving || (dirtyIds.size > 0 && !saveError)}
         error={saveError}
-        note={
-          dirtyIds.size > 0
-            ? `${dirtyIds.size} product${dirtyIds.size === 1 ? "" : "s"} edited`
-            : undefined
-        }
+        note="Changes save automatically"
         extra={
-          <button
-            type="button"
-            disabled={checked.size === 0 || saving}
-            onClick={() => void setVisibility("active")}
-            className="inline-flex items-center gap-1.5 rounded-full border border-[var(--primary)] px-4 py-2 text-sm font-bold text-[var(--primary)] disabled:opacity-40"
-          >
-            <Eye className="h-4 w-4" />
-            Publish {checked.size > 0 ? checked.size : ""}
-          </button>
+          <>
+            <button
+              type="button"
+              disabled={undoCount === 0}
+              onClick={undo}
+              className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] px-4 py-2 text-sm font-bold disabled:opacity-40"
+            >
+              <Undo2 className="h-4 w-4" />
+              Undo
+            </button>
+            <button
+              type="button"
+              disabled={checked.size === 0 || saving}
+              onClick={() => void setVisibility("active")}
+              className="inline-flex items-center gap-1.5 rounded-full border border-[var(--primary)] px-4 py-2 text-sm font-bold text-[var(--primary)] disabled:opacity-40"
+            >
+              <Eye className="h-4 w-4" />
+              Publish {checked.size > 0 ? checked.size : ""}
+            </button>
+          </>
         }
       />
     </>
@@ -1926,6 +2059,7 @@ function FooterBar({
   note,
   error,
   extra,
+  closeLabel = "Cancel",
 }: {
   onClose: () => void;
   primaryLabel: string;
@@ -1935,6 +2069,7 @@ function FooterBar({
   note?: string;
   error?: string | null;
   extra?: React.ReactNode;
+  closeLabel?: string;
 }) {
   return (
     <div className="border-t border-[var(--border)] px-5 py-4">
@@ -1950,7 +2085,7 @@ function FooterBar({
             onClick={onClose}
             className="rounded-full px-4 py-2 text-sm font-semibold hover:bg-[var(--muted)]"
           >
-            Cancel
+            {closeLabel}
           </button>
           {note && (
             <span className="text-xs text-[var(--foreground)]/55">{note}</span>
