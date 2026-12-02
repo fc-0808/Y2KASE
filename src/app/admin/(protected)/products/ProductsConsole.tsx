@@ -81,6 +81,7 @@ import {
 } from "./ProductsCollectionNav";
 import { UploadDateBar, UploadSortButton } from "./UploadDateBar";
 import {
+  compareProductsByFeature,
   compareProductsByUpload,
   countInWindow,
   matchesUploadWindow,
@@ -117,7 +118,7 @@ function writeCatalogQuery(patch: {
     else params.delete("uploaded");
   }
   if ("sort" in patch) {
-    if (patch.sort && patch.sort !== "review") params.set("sort", patch.sort);
+    if (patch.sort && patch.sort !== "features") params.set("sort", patch.sort);
     else params.delete("sort");
   }
   const qs = params.toString();
@@ -183,7 +184,7 @@ export function ProductsConsole({
   brandOptions?: BrandOption[];
   /** `uploaded` query: today, 7d, 30d, or YYYY-MM-DD. */
   initialUploaded?: string;
-  /** `sort` query: review, newest, or oldest. */
+  /** `sort` query: features, review, newest, or oldest. */
   initialUploadSort?: string;
 }) {
   const router = useRouter();
@@ -485,7 +486,9 @@ export function ProductsConsole({
         ? scoped
         : scoped.filter((p) => matchesUploadWindow(p.createdAt, uploadWindow));
     return [...matched].sort((a, b) =>
-      compareProductsByUpload(a, b, uploadSort),
+      uploadSort === "features"
+        ? compareProductsByFeature(a, b)
+        : compareProductsByUpload(a, b, uploadSort),
     );
   }, [scoped, uploadWindow, uploadSort]);
 
@@ -781,7 +784,7 @@ export function ProductsConsole({
     setBrandIssuesOnly(false);
     setMultiProductOnly(false);
     setUploadWindowState({ kind: "all" });
-    setUploadSortState("review");
+    setUploadSortState("features");
     window.history.replaceState(
       null,
       "",
@@ -1083,7 +1086,14 @@ export function ProductsConsole({
         {/* Column headers (xl+); narrower admin shells use labeled card rows. */}
         <div className={`hidden ${PRODUCT_ROW_GRID} items-center gap-3 border-b border-border bg-muted/60 px-3 py-2.5 text-[11px] font-bold text-foreground/50 xl:grid`}>
           <span />
-          <span className="uppercase tracking-wide">Product</span>
+          <span className="uppercase tracking-wide">
+            Product
+            {uploadSort === "features" ? (
+              <span className="ml-2 font-semibold normal-case tracking-normal text-foreground/45">
+                MagSafe, then A–Z
+              </span>
+            ) : null}
+          </span>
           <span className="flex items-center gap-1 uppercase tracking-wide">
             <Layers className="h-3.5 w-3.5" /> Variations
           </span>

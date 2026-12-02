@@ -18,8 +18,19 @@ export type UploadWindow =
   | { kind: "30d" }
   | { kind: "day"; day: string };
 
-/** `review` keeps drafts first. The other two order purely by upload time. */
-export type UploadSort = "review" | "newest" | "oldest";
+/**
+ * `features` is the catalog working order: MagSafe first, then title A–Z.
+ * `review` keeps drafts first. The other two order purely by upload time.
+ */
+export type UploadSort = "features" | "review" | "newest" | "oldest";
+
+/** Date sorts. Feature order has its own comparator. */
+export type UploadTimeSort = Exclude<UploadSort, "features">;
+
+const titleCollator = new Intl.Collator("en", {
+  numeric: true,
+  sensitivity: "base",
+});
 
 export type UploadBatch = {
   /** Civil date, `YYYY-MM-DD`, in {@link CATALOG_TIME_ZONE}. */
@@ -128,8 +139,15 @@ export function parseUploadWindow(raw: string | undefined | null): UploadWindow 
 }
 
 export function parseUploadSort(raw: string | undefined | null): UploadSort {
-  if (raw === "newest" || raw === "oldest" || raw === "review") return raw;
-  return "review";
+  if (
+    raw === "features" ||
+    raw === "newest" ||
+    raw === "oldest" ||
+    raw === "review"
+  ) {
+    return raw;
+  }
+  return "features";
 }
 
 /** Query value for a window. `null` means the param should be omitted. */
@@ -184,9 +202,37 @@ export function countInWindow(
   return n;
 }
 
+/**
+ * MagSafe listings first, then everything else. Inside each group, titles
+ * run A–Z.
+ *
+ * This is the usual admin-table order for a boolean column plus a name:
+ * the raw flag decides the group (equipped before not), and a collator
+ * decides the name. `numeric` keeps "2" ahead of "10". `base` ignores
+ * case and accents. A ring holder is MagSafe, so it stays in that group
+ * and the title places it. Equal titles keep the lower id, so the order
+ * does not shuffle between renders.
+ */
+export function compareProductsByFeature<
+  T extends {
+    id: number;
+    title: string;
+    isMagsafe: boolean;
+    hasMagneticRing: boolean;
+  },
+>(a: T, b: T): number {
+  const feature =
+    (a.isMagsafe || a.hasMagneticRing ? 0 : 1) -
+    (b.isMagsafe || b.hasMagneticRing ? 0 : 1);
+  if (feature !== 0) return feature;
+  const title = titleCollator.compare(a.title, b.title);
+  if (title !== 0) return title;
+  return a.id - b.id;
+}
+
 export function compareProductsByUpload<
   T extends { id: number; status: string; createdAt: string },
->(a: T, b: T, sort: UploadSort): number {
+>(a: T, b: T, sort: UploadTimeSort): number {
   if (sort === "review") {
     const status =
       (STATUS_RANK[a.status] ?? 9) - (STATUS_RANK[b.status] ?? 9);

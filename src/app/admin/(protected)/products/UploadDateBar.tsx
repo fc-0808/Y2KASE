@@ -81,6 +81,7 @@ export function UploadDateBar({
             onChange={(event) => onSort(event.target.value as UploadSort)}
             className="h-9 rounded-lg border border-border bg-background px-2.5 text-sm font-semibold outline-none focus:border-primary focus:ring-2 focus:ring-primary/15"
           >
+            <option value="features">MagSafe, then A–Z</option>
             <option value="review">Needs review</option>
             <option value="newest">Newest uploaded</option>
             <option value="oldest">Oldest uploaded</option>

@@ -5,6 +5,7 @@
  */
 import assert from "node:assert/strict";
 import {
+  compareProductsByFeature,
   compareProductsByUpload,
   countInWindow,
   formatUploadDay,
@@ -80,8 +81,43 @@ test("parses and serializes windows, rejecting impossible dates", () => {
   assert.equal(uploadWindowParam({ kind: "7d" }), "7d");
   assert.equal(uploadWindowParam({ kind: "day", day: "2026-09-22" }), "2026-09-22");
   assert.equal(parseUploadSort("newest"), "newest");
-  assert.equal(parseUploadSort("sideways"), "review");
+  assert.equal(parseUploadSort("features"), "features");
+  assert.equal(parseUploadSort("review"), "review");
+  assert.equal(parseUploadSort(undefined), "features");
+  assert.equal(parseUploadSort("sideways"), "features");
 });
+
+test("puts MagSafe first, then sorts each group A–Z", () => {
+  const snoopy = featureRow(3, "Snoopy Winter Hat", false);
+  const polka = featureRow(4, "Xiaoman Polka Dot Glasses", true, true);
+  const pigtail = featureRow(1, "Xiaoman Pink Pigtail", true);
+  const hello = featureRow(5, "Hello Kitty Apple Orchard", false);
+  const envelope = featureRow(2, "Xiaoman Envelope Girl", true);
+  const ringOnly = featureRow(6, "zebra ring", false, true);
+  const ordered = [snoopy, polka, pigtail, hello, envelope, ringOnly].sort(
+    compareProductsByFeature,
+  );
+  assert.deepEqual(
+    ordered.map((item) => item.title),
+    [
+      "Xiaoman Envelope Girl",
+      "Xiaoman Pink Pigtail",
+      "Xiaoman Polka Dot Glasses",
+      "zebra ring",
+      "Hello Kitty Apple Orchard",
+      "Snoopy Winter Hat",
+    ],
+  );
+});
+
+function featureRow(
+  id: number,
+  title: string,
+  isMagsafe: boolean,
+  hasMagneticRing = false,
+) {
+  return { id, title, isMagsafe, hasMagneticRing };
+}
 
 test("matches calendar windows, inclusive of today", () => {
   const weekOld = "2026-09-16T04:00:00.000Z"; // Sep 16 Shanghai
