@@ -19,12 +19,12 @@ import {
   Eye,
   EyeOff,
   Images,
+  Magnet,
   Undo2,
   Users,
   SquarePen,
   TriangleAlert,
   Sparkles,
-  Boxes,
   Crop,
   Trash2,
 } from "lucide-react";
@@ -1033,7 +1033,7 @@ function IndividualWorkspace({
     <>
       <div className="flex min-h-0 flex-1">
         {/* ── Product list (master) ─────────────────────────────────────── */}
-        <aside className="w-56 shrink-0 overflow-y-auto border-r border-[var(--border)] sm:w-64">
+        <aside className="w-64 shrink-0 overflow-y-auto border-r border-[var(--border)] sm:w-80">
           <label className="flex items-center gap-2 border-b border-[var(--border)] px-3 py-2 text-[11px] font-semibold text-[var(--foreground)]/60">
             <input
               type="checkbox"
@@ -1069,34 +1069,30 @@ function IndividualWorkspace({
                   </label>
                   <button
                     onClick={() => selectProduct(id)}
-                    className={`flex min-w-0 flex-1 items-center gap-2.5 py-2.5 pr-3 text-left transition ${
+                    className={`flex min-w-0 flex-1 items-start gap-2.5 py-2.5 pr-3 text-left transition ${
                       isActive
                         ? "bg-[var(--primary)]/8"
                         : "hover:bg-[var(--muted)]/50"
                     }`}
                   >
-                    <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded-lg bg-[var(--muted)]">
-                      {d.media.find((m) => m.kind === "image") && (
-                        <Image
-                          src={
-                            (d.media.find((m) => m.kind === "image") as
-                              | Extract<MediaItem, { kind: "image" }>
-                              | undefined)!.url
-                          }
-                          alt={p.title}
-                          fill
-                          sizes="40px"
-                          className="object-cover"
-                        />
-                      )}
-                    </div>
+                    <ProductThumb url={leadImageUrl(d.media)} size="sm" />
                     <div className="min-w-0 flex-1">
-                      <p className="line-clamp-1 text-sm font-semibold">
+                      <p className="line-clamp-2 text-sm font-semibold leading-snug">
                         {p.title}
                       </p>
-                      <p className="text-[11px] text-[var(--foreground)]/55">
-                        {p.status === "active" ? "Live" : "Draft"}
-                        {" · "}
+                      <FeaturePills
+                        status={p.status}
+                        magsafe={d.catalog.magsafe}
+                        ring={d.catalog.magneticRing}
+                        multi={d.containsMultipleProducts}
+                        brand={brandFeatureLabel(
+                          catalogOptions,
+                          d.catalog.brandId,
+                          d.catalog.characterId,
+                        )}
+                        dense
+                      />
+                      <p className="mt-1 text-[11px] text-[var(--foreground)]/50">
                         {p.productType === "iphone_case"
                           ? summarizeModels(d.models)
                           : hasCompatibilityAxis(p.productType)
@@ -1104,16 +1100,10 @@ function IndividualWorkspace({
                             : p.productTypeLabel}
                       </p>
                     </div>
-                    {d.containsMultipleProducts && (
-                      <Boxes
-                        className="h-3.5 w-3.5 shrink-0 text-[var(--primary)]"
-                        aria-label="More than one product"
-                      />
-                    )}
                     {isDirty && (
                       <span
                         title="Unsaved changes"
-                        className="h-2 w-2 shrink-0 rounded-full bg-[var(--accent)]"
+                        className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-[var(--accent)]"
                       />
                     )}
                   </button>
@@ -1128,16 +1118,30 @@ function IndividualWorkspace({
           {active && activeMeta ? (
             <div className="space-y-4">
               <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <h3 className="line-clamp-1 text-base font-black">
-                    {activeMeta.title}
-                  </h3>
-                  <p className="text-xs text-[var(--foreground)]/55">
-                    /{activeMeta.slug} ·{" "}
-                    {active.media.filter((m) => m.kind === "image").length}{" "}
-                    images
-                    {active.videoUrl ? " · 1 video" : ""}
-                  </p>
+                <div className="flex min-w-0 items-start gap-3">
+                  <ProductThumb url={leadImageUrl(active.media)} size="md" />
+                  <div className="min-w-0">
+                    <h3 className="line-clamp-2 text-base font-black leading-snug">
+                      {activeMeta.title}
+                    </h3>
+                    <FeaturePills
+                      status={activeMeta.status}
+                      magsafe={active.catalog.magsafe}
+                      ring={active.catalog.magneticRing}
+                      multi={active.containsMultipleProducts}
+                      brand={brandFeatureLabel(
+                        catalogOptions,
+                        active.catalog.brandId,
+                        active.catalog.characterId,
+                      )}
+                    />
+                    <p className="mt-1 text-xs text-[var(--foreground)]/55">
+                      /{activeMeta.slug} ·{" "}
+                      {active.media.filter((m) => m.kind === "image").length}{" "}
+                      images
+                      {active.videoUrl ? " · 1 video" : ""}
+                    </p>
+                  </div>
                 </div>
                 <Link
                   href={`/products/${activeMeta.slug}`}
@@ -2186,6 +2190,115 @@ function Toggle({
 // ─────────────────────────────────────────────────────────────────────────────
 // Draft helpers
 // ─────────────────────────────────────────────────────────────────────────────
+function leadImageUrl(media: MediaItem[]): string | null {
+  for (const item of media) {
+    if (item.kind === "image") return item.url;
+  }
+  return null;
+}
+
+function brandFeatureLabel(
+  options: BulkCatalogOptions,
+  brandId: string,
+  characterId: string,
+): string | null {
+  const brand = options.brands.find((item) => item.id === brandId);
+  if (!brand) return null;
+  const character = brand.characters.find((item) => item.id === characterId);
+  if (character && character.name !== brand.name) {
+    return `${brand.name} / ${character.name}`;
+  }
+  return brand.name;
+}
+
+function ProductThumb({ url, size }: { url: string | null; size: "sm" | "md" }) {
+  const box = size === "md" ? "h-16 w-16" : "h-14 w-14";
+  return (
+    <div
+      className={`relative ${box} shrink-0 overflow-hidden rounded-lg bg-white ring-1 ring-[var(--border)]`}
+    >
+      {url && (
+        <Image
+          src={url}
+          alt=""
+          fill
+          sizes={size === "md" ? "64px" : "56px"}
+          className="object-contain"
+        />
+      )}
+    </div>
+  );
+}
+
+function FeaturePills({
+  status,
+  magsafe,
+  ring,
+  multi,
+  brand,
+  dense = false,
+}: {
+  status: string;
+  magsafe: boolean;
+  ring: boolean;
+  multi: boolean;
+  brand: string | null;
+  dense?: boolean;
+}) {
+  const text = dense ? "text-[10px]" : "text-[11px]";
+  const live = status === "active";
+  return (
+    <p className="mt-1 flex flex-wrap items-center gap-1">
+      <span
+        className={`inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 font-bold ring-1 ring-inset ${text} ${
+          live
+            ? "bg-green-50 text-green-700 ring-green-600/20"
+            : status === "archived"
+              ? "bg-gray-100 text-gray-600 ring-gray-500/20"
+              : "bg-amber-50 text-amber-700 ring-amber-600/20"
+        }`}
+      >
+        <span
+          className={`h-1.5 w-1.5 rounded-full ${
+            live ? "bg-green-500" : status === "archived" ? "bg-gray-400" : "bg-amber-500"
+          }`}
+        />
+        {live ? "Live" : status === "archived" ? "Archived" : "Draft"}
+      </span>
+      {ring && (
+        <span
+          className={`inline-flex items-center rounded-full bg-fuchsia-50 px-1.5 py-0.5 font-semibold text-fuchsia-700 ring-1 ring-inset ring-fuchsia-600/20 ${text}`}
+        >
+          Ring holder
+        </span>
+      )}
+      {magsafe && (
+        <span
+          className={`inline-flex items-center gap-1 rounded-full bg-indigo-50 px-1.5 py-0.5 font-semibold text-indigo-700 ring-1 ring-inset ring-indigo-600/20 ${text}`}
+        >
+          <Magnet className="h-3 w-3" />
+          MagSafe
+        </span>
+      )}
+      {multi && (
+        <span
+          className={`inline-flex items-center rounded-full bg-fuchsia-50 px-1.5 py-0.5 font-semibold text-fuchsia-700 ring-1 ring-inset ring-fuchsia-600/20 ${text}`}
+        >
+          Multi-product
+        </span>
+      )}
+      {brand && (
+        <span
+          title={brand}
+          className={`inline-flex max-w-full items-center truncate rounded-full bg-[var(--muted)] px-1.5 py-0.5 font-semibold text-[var(--foreground)]/65 ring-1 ring-inset ring-black/5 ${text}`}
+        >
+          {brand}
+        </span>
+      )}
+    </p>
+  );
+}
+
 function draftFromProduct(p: BulkEditProduct): Draft {
   const isIphoneCase = p.productType === "iphone_case";
   const priced = hasPriceAxis(p.productType);
