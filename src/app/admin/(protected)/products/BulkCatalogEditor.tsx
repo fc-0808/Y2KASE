@@ -87,7 +87,7 @@ export function BulkCatalogEditor({
             />
             <SwitchRow
               label="Ring holder"
-              hint="A raised ring on the back. Turning this on also marks MagSafe."
+              hint="A raised ring on the back. Turning this on also marks MagSafe and sets Case + Charm to 39.99 and Case Only to 34.99."
               checked={value.magneticRing}
               onChange={(magneticRing) =>
                 patch(

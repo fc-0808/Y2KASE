@@ -614,8 +614,11 @@ function IndividualWorkspace({
           const p = byId.get(id)!;
           nextMeta[id] = p;
           const draft = draftFromProduct(p);
-          nextDrafts[id] = draft;
           nextBaseline[id] = serializeDraft(draft);
+          nextDrafts[id] = {
+            ...draft,
+            media: sortMediaByStyle(draft.media),
+          };
         }
         setMeta(nextMeta);
         setOrder(ordered);
@@ -733,10 +736,12 @@ function IndividualWorkspace({
       offered: taggingStylesFor(current.styles, current.customStyles),
     });
     updateActive({
-      media: media.map((item) =>
-        item.kind === "image"
-          ? { ...item, styleTags: result.tagsByImageId[item.id] ?? [] }
-          : item,
+      media: sortMediaByStyle(
+        media.map((item) =>
+          item.kind === "image"
+            ? { ...item, styleTags: result.tagsByImageId[item.id] ?? [] }
+            : item,
+        ),
       ),
       customStyles: result.customStyles.map((style) =>
         style.imageId != null && !remainingIds.has(style.imageId)
@@ -1221,7 +1226,21 @@ function IndividualWorkspace({
                 productType={activeMeta.productType}
                 options={catalogOptions}
                 value={active.catalog}
-                onChange={(catalog) => updateActive({ catalog })}
+                onChange={(catalog) => {
+                  const turningRingOn =
+                    catalog.magneticRing && !active.catalog.magneticRing;
+                  updateActive({
+                    catalog,
+                    ...(turningRingOn
+                      ? {
+                          stylePrices: ringHolderStylePrices(
+                            activeMeta.currency,
+                            active.stylePrices,
+                          ),
+                        }
+                      : {}),
+                  });
+                }}
                 onOptionsChange={setCatalogOptions}
               />
 
@@ -1553,6 +1572,48 @@ function ModelAvailabilityPicker({
   );
 }
 
+/**
+ * A ring holder is priced like a grip. Case + Charm takes the grip-and-charm
+ * price (USD 39.99) and Case Only takes the grip price (USD 34.99).
+ */
+function ringHolderStylePrices(
+  currency: string,
+  current: Record<string, string>,
+): Record<string, string> {
+  return {
+    ...current,
+    "Case + Charm": getStylePrice("Case + Grip + Charm", currency).toFixed(2),
+    "Case Only": getStylePrice("Case + Grip", currency).toFixed(2),
+  };
+}
+
+/** Gallery order: fullest bundle first, then simpler styles, then unassigned photos. */
+function styleSortRank(tags: readonly string[]): number {
+  const tag = tags[0];
+  if (!tag) return STYLES.length + 1;
+  const index = (STYLES as readonly string[]).indexOf(tag);
+  return index === -1 ? STYLES.length : index;
+}
+
+function sortMediaByStyle(media: MediaItem[]): MediaItem[] {
+  const videoAt = media.findIndex((item) => item.kind === "video");
+  const images = media.filter(
+    (item): item is Extract<MediaItem, { kind: "image" }> => item.kind === "image",
+  );
+  const sorted = images
+    .map((image, index) => ({ image, index }))
+    .sort((a, b) => {
+      const rank =
+        styleSortRank(a.image.styleTags) - styleSortRank(b.image.styleTags);
+      return rank !== 0 ? rank : a.index - b.index;
+    })
+    .map((entry) => entry.image);
+  if (videoAt < 0) return sorted;
+  const out: MediaItem[] = [...sorted];
+  out.splice(Math.min(videoAt, out.length), 0, media[videoAt]!);
+  return out;
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Shared: Media order + per-image style tagging
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1650,6 +1711,10 @@ function MediaOrderEditor({
           <p className="flex items-center gap-1.5 text-sm font-bold">
             <Images className="h-4 w-4" /> Media order &amp; per-image styles
           </p>
+          <p className="mt-0.5 text-[11px] text-[var(--foreground)]/50">
+            Top to bottom: Case + Grip + Charm, Case + Grip, Case + Charm, Case
+            Only, Grip Only, Charm Only. Photos with no style follow those.
+          </p>
           {styles.length > 0 && (
             <StyleCoverageHint
               styles={styles}
@@ -1689,10 +1754,17 @@ function MediaOrderEditor({
           )}
           <button
             type="button"
+            onClick={() => onChange(sortMediaByStyle(media))}
+            className="flex items-center justify-center gap-1 rounded-full border border-[var(--border)] px-2.5 py-1 text-xs font-semibold hover:border-[var(--primary)]"
+          >
+            <ArrowDownAZ className="h-3.5 w-3.5" /> By style
+          </button>
+          <button
+            type="button"
             onClick={sortByFilename}
             className="flex items-center justify-center gap-1 rounded-full border border-[var(--border)] px-2.5 py-1 text-xs font-semibold hover:border-[var(--primary)]"
           >
-            <ArrowDownAZ className="h-3.5 w-3.5" /> Sort
+            <ArrowDownAZ className="h-3.5 w-3.5" /> By name
           </button>
         </div>
       </div>
