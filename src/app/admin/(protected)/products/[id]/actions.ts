@@ -19,6 +19,8 @@ import {
 } from "@/lib/admin/product-variations";
 import { classifyCharacterBrand, visionBrandIsAuthoritative } from "@/lib/ai";
 import {
+  brandTerms,
+  characterTerms,
   classifyBrandContext,
   resolveBrandAssignment,
   OPERATOR_EVIDENCE_PREFIX,
@@ -49,14 +51,24 @@ import { offeredPriceValues } from "@/lib/catalog/offered-options";
 import { mediaTagAxisFor } from "@/lib/catalog/product-types";
 import { classifyStoredImageStyles } from "@/lib/catalog/style-tag-stored";
 import {
+  deviceCoveragePhrase,
   LISTING_TITLE_MAX,
   LISTING_TITLE_MIN,
+  listingNoun,
+  repairListingTitle,
 } from "@/lib/catalog/listing-title";
 import {
+  loadProductTitleState,
   proposeListingTitle,
+  stripIdentityTerms,
   type TitleProposalMode,
   type TitleProposalResult,
 } from "@/lib/catalog/listing-title-service";
+import { getAdminCollectionOptions } from "@/lib/collections";
+import {
+  alignProductHandle,
+  type HandleAlignment,
+} from "@/lib/catalog/product-slug";
 
 export type SaveProductPayload = {
   productId: number;
@@ -173,9 +185,10 @@ function validateTitle(rawTitle: string): { title: string } | { error: string } 
 /**
  * Rename a listing.
  *
- * The slug is deliberately left alone: it is the product's public URL and its
- * key in every index we have already submitted, so renaming must not break
- * links.
+ * The public URL stays put when the new title still describes the same
+ * product. It moves, and the old address 308s to the new one, only when the
+ * handle would otherwise name a different character, a warehouse code, or a
+ * design the title no longer describes. See `judgeProductHandle`.
  *
  * The write is followed by a re-file. Collection membership was historically
  * decided once, at ingest, from the title of the day — so correcting a title
@@ -240,6 +253,7 @@ export async function updateProductTitle(
     .where(eq(products.id, productId));
 
   const filing = await refileProduct(productId);
+  const handle = await alignProductHandle(productId);
   await revalidateBrandSurfaces(productId);
 
   const fromTitle = classifyBrandContext([title]);
@@ -257,7 +271,7 @@ export async function updateProductTitle(
 
   return {
     ok: true,
-    message: `Title updated.${describeFiling(filing)}`,
+    message: `Title updated.${describeFiling(filing)}${describeHandleMove(handle)}`,
     title,
     brandHint: disagrees ? (fromTitle.character ?? fromTitle.brand) : null,
   };
@@ -366,11 +380,12 @@ export async function applyTitleProposal(
     .where(eq(products.id, productId));
 
   const filing = await refileProduct(productId);
+  const handle = await alignProductHandle(productId);
   await revalidateBrandSurfaces(productId);
 
   return {
     ok: true,
-    message: `Title updated.${brandNote}${describeFiling(filing)}`,
+    message: `Title updated.${brandNote}${describeFiling(filing)}${describeHandleMove(handle)}`,
     title: validated.title,
     brandHint: null,
   };
@@ -404,6 +419,12 @@ function describeFiling(filing: RefileResult): string {
   }
   if (filing.held) parts.push(HELD_REASON[filing.held]);
   return parts.length > 0 ? ` ${parts.join(" ")}` : "";
+}
+
+/** The old address keeps working. Say so, because the URL the operator had open just moved. */
+function describeHandleMove(handle: HandleAlignment): string {
+  if (!handle.renamed) return "";
+  return ` Public URL is now /products/${handle.to}. /products/${handle.from} redirects there.`;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -913,4 +934,231 @@ export async function detectProductImageStyles(
           }. ${classified.universal} left universal.${failNote} Save to keep.`
         : `No style was identifiable — photos stay universal.${failNote}`,
   };
+}
+
+export type EnrichmentProposal = {
+  /** Name the operator typed, in the form we would store. */
+  name: string;
+  brandId: string | null;
+  brandName: string | null;
+  characterId: string | null;
+  characterName: string | null;
+  /** Set when the name is not in the brand list yet. */
+  unmatchedName: string | null;
+  title: string | null;
+  description: string | null;
+  collections: { id: number; name: string }[];
+};
+
+export type EnrichmentProposalResult = {
+  ok: boolean;
+  message: string;
+  proposal: EnrichmentProposal | null;
+};
+
+/**
+ * Propose a title, description, and brand filing from a name the operator typed.
+ *
+ * The name is the identity. Device fit and MagSafe stay on the product record,
+ * and nothing is written until {@link applyListingEnrichment}. A name the
+ * registry does not know comes back unmatched so it can be added before the
+ * listing copy uses it.
+ */
+export async function proposeListingEnrichment(
+  productId: number,
+  hint: string,
+): Promise<EnrichmentProposalResult> {
+  const session = await requireAdmin(await headers());
+  if (!session) {
+    return { ok: false, message: "Not authorized.", proposal: null };
+  }
+  const name = presentName(hint);
+  if (!name) {
+    return { ok: false, message: "Enter a character or brand name.", proposal: null };
+  }
+
+  await ensureBrandRegistry();
+  const found = classifyBrandContext([name]);
+  if (!found.brandId || !found.brand) {
+    return {
+      ok: true,
+      message: `${name} is not in the brand list yet. Add it, then Detect can draft the listing.`,
+      proposal: {
+        name,
+        brandId: null,
+        brandName: null,
+        characterId: null,
+        characterName: null,
+        unmatchedName: name,
+        title: null,
+        description: null,
+        collections: [],
+      },
+    };
+  }
+
+  const state = await loadProductTitleState(productId);
+  const product = await db.query.products.findFirst({
+    where: eq(products.id, productId),
+    columns: { description: true },
+  });
+  if (!state || !product) {
+    return { ok: false, message: "Product not found.", proposal: null };
+  }
+
+  const ip = found.character ?? found.brand;
+  const facts = { ...state.facts, ip, ipConfirmed: true as const };
+  const title = repairListingTitle(state.title, facts).title;
+  const validated = validateTitle(title);
+  if ("error" in validated) {
+    return { ok: false, message: validated.error, proposal: null };
+  }
+
+  const other = classifyBrandContext([product.description, state.title]);
+  const foreign =
+    other.characterId && other.characterId !== found.characterId
+      ? characterTerms(other.characterId)
+      : other.brandId && other.brandId !== found.brandId
+        ? brandTerms(other.brandId)
+        : [];
+  const description = proposeDescription({
+    current: product.description,
+    ip,
+    noun: listingNoun(state.facts.productTypeId),
+    device: deviceCoveragePhrase(state.facts.models),
+    magsafe: state.facts.magsafe,
+    strip: foreign,
+  });
+
+  const options = await getAdminCollectionOptions();
+  const wanted = new Set(
+    [found.brandId, found.characterId].filter((id): id is string => Boolean(id)),
+  );
+  const collections = options
+    .filter((collection) => wanted.has(collection.slug))
+    .map((collection) => ({ id: collection.id, name: collection.pathLabel }));
+
+  return {
+    ok: true,
+    message: `Drafted from “${name}”. Device fit and MagSafe are unchanged. Nothing is saved until you use this.`,
+    proposal: {
+      name,
+      brandId: found.brandId,
+      brandName: found.brand,
+      characterId: found.characterId,
+      characterName: found.character,
+      unmatchedName: null,
+      title: validated.title,
+      description,
+      collections,
+    },
+  };
+}
+
+export async function applyListingEnrichment(
+  productId: number,
+  input: {
+    title: string;
+    description: string;
+    brandId: string;
+    characterId: string | null;
+  },
+): Promise<{ ok: boolean; message: string; title: string | null; collectionIds: number[] }> {
+  const session = await requireAdmin(await headers());
+  if (!session) {
+    return { ok: false, message: "Not authorized.", title: null, collectionIds: [] };
+  }
+  const validated = validateTitle(input.title);
+  if ("error" in validated) {
+    return { ok: false, message: validated.error, title: null, collectionIds: [] };
+  }
+  const description = input.description.replace(/\s+/g, " ").trim();
+  if (!description) {
+    return { ok: false, message: "Description is empty.", title: null, collectionIds: [] };
+  }
+  const forbidden = findForbiddenScript(description);
+  if (forbidden) {
+    return {
+      ok: false,
+      message: `Description contains ${forbidden} characters — storefront copy is English-only.`,
+      title: null,
+      collectionIds: [],
+    };
+  }
+
+  const resolved = await resolveSavedBrand(input.brandId, input.characterId);
+  if (!resolved.ok) {
+    return { ok: false, message: resolved.reason, title: null, collectionIds: [] };
+  }
+
+  await applyBrandAssignment(productId, {
+    brandId: resolved.brand.id,
+    brandName: resolved.brand.brand,
+    characterId: resolved.character?.id ?? null,
+    characterName: resolved.character?.name ?? null,
+    confidence: "high",
+    evidence: [
+      `${OPERATOR_EVIDENCE_PREFIX} by ${session.user?.email ?? "admin"}`,
+      input.title,
+    ],
+  });
+  await db
+    .update(products)
+    .set({
+      title: validated.title,
+      description,
+      updatedAt: new Date(),
+    })
+    .where(eq(products.id, productId));
+
+  const filing = await refileProduct(productId);
+  const handle = await alignProductHandle(productId);
+  await revalidateBrandSurfaces(productId);
+
+  const membership = await db.query.products.findFirst({
+    where: eq(products.id, productId),
+    columns: { id: true },
+    with: { collections: { columns: { collectionId: true } } },
+  });
+
+  return {
+    ok: true,
+    message: `Listing updated.${describeFiling(filing)}${describeHandleMove(handle)}`,
+    title: validated.title,
+    collectionIds: membership?.collections.map((row) => row.collectionId) ?? [],
+  };
+}
+
+function presentName(raw: string): string {
+  const trimmed = raw.replace(/\s+/g, " ").trim();
+  if (!trimmed || trimmed !== trimmed.toLowerCase()) return trimmed;
+  return trimmed.replace(/\b[a-z]/g, (letter) => letter.toUpperCase());
+}
+
+function proposeDescription(input: {
+  current: string | null;
+  ip: string;
+  noun: string;
+  device: string | null;
+  magsafe: boolean;
+  strip: string[];
+}): string {
+  const cleaned = tidyCopy(
+    input.strip.length > 0
+      ? stripIdentityTerms(input.current ?? "", input.strip)
+      : (input.current ?? ""),
+  );
+  const namesIt = new RegExp(`\\b${input.ip.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(
+    cleaned,
+  );
+  if (cleaned && namesIt) return cleaned;
+  const lead = `${input.ip} ${input.noun}.`;
+  const fit = input.device ? ` Fits ${input.device}.` : "";
+  const magnet = input.magsafe ? " MagSafe compatible." : "";
+  if (!cleaned) return tidyCopy(`${lead}${fit}${magnet}`);
+  return tidyCopy(`${lead} ${cleaned}`);
+}
+
+function tidyCopy(text: string): string {
+  return text.replace(/\s+/g, " ").replace(/\s+([,.;:!?])/g, "$1").trim();
 }

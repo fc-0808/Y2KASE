@@ -1473,6 +1473,12 @@ function IndividualWorkspace({
                   });
                 }}
                 onOptionsChange={setCatalogOptions}
+                onTitleApplied={(title) =>
+                  setMeta((prev) => ({
+                    ...prev,
+                    [activeMeta.id]: { ...prev[activeMeta.id], title },
+                  }))
+                }
               />
 
               <div className="rounded-2xl border border-[var(--border)] p-3.5">

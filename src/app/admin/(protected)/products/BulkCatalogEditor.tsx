@@ -6,7 +6,12 @@ import { COLOR_FAMILIES, type ColorFamilySlug } from "@/lib/catalog/colors";
 import { MOTIF_FAMILIES, type MotifFamilySlug } from "@/lib/catalog/motifs";
 import { productTypeOffersMagSafe } from "@/lib/catalog/devices";
 import { createBrand, type BulkCatalogOptions, type BulkCatalogState } from "./actions";
-import { reclassifyBrandFromVision } from "./[id]/actions";
+import {
+  applyListingEnrichment,
+  proposeListingEnrichment,
+  reclassifyBrandFromVision,
+  type EnrichmentProposal,
+} from "./[id]/actions";
 
 /**
  * The classification controls from the single product page: MagSafe, the ring
@@ -19,6 +24,7 @@ export function BulkCatalogEditor({
   value,
   onChange,
   onOptionsChange,
+  onTitleApplied,
 }: {
   productId: number;
   productType: string;
@@ -26,6 +32,7 @@ export function BulkCatalogEditor({
   value: BulkCatalogState;
   onChange: (next: BulkCatalogState) => void;
   onOptionsChange: (next: BulkCatalogOptions) => void;
+  onTitleApplied?: (title: string) => void;
 }) {
   const offersMagSafe = productTypeOffersMagSafe(productType);
   const characters = useMemo(
@@ -109,6 +116,14 @@ export function BulkCatalogEditor({
           onCharacter={(characterId) => patch({ characterId })}
           onAssign={(brandId, characterId) => patch({ brandId, characterId })}
           onOptionsChange={onOptionsChange}
+          onUseEnrichment={(next) => {
+            patch({
+              brandId: next.brandId,
+              characterId: next.characterId,
+              collectionIds: next.collectionIds,
+            });
+            onTitleApplied?.(next.title);
+          }}
         />
 
         <CollectionPicker
@@ -143,6 +158,101 @@ export function BulkCatalogEditor({
   );
 }
 
+function EnrichmentCard({
+  proposal,
+  busy,
+  onChange,
+  onDismiss,
+  onAddBrand,
+  onUse,
+}: {
+  proposal: EnrichmentProposal;
+  busy: boolean;
+  onChange: (next: EnrichmentProposal) => void;
+  onDismiss: () => void;
+  onAddBrand: () => void;
+  onUse: () => void;
+}) {
+  if (proposal.unmatchedName) {
+    return (
+      <div className="mt-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11px]">
+        <p className="font-semibold text-amber-900">
+          {proposal.unmatchedName} is not in the brand list yet.
+        </p>
+        <div className="mt-2 flex gap-2">
+          <button
+            type="button"
+            disabled={busy}
+            onClick={onAddBrand}
+            className="rounded-full bg-[var(--primary)] px-3 py-1 text-xs font-bold text-white disabled:opacity-40"
+          >
+            {busy ? "Adding…" : `Add ${proposal.unmatchedName}`}
+          </button>
+          <button
+            type="button"
+            onClick={onDismiss}
+            className="rounded-full px-2 py-1 font-semibold text-[var(--foreground)]/60"
+          >
+            Dismiss
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="mt-2 space-y-2 rounded-xl border border-[var(--border)] bg-[var(--muted)]/40 p-3">
+      <p className="text-[11px] font-semibold text-[var(--foreground)]/70">
+        Proposal for {proposal.brandName}
+        {proposal.characterName ? ` · ${proposal.characterName}` : ""}. Device
+        fit and MagSafe stay as they are.
+      </p>
+      <label className="block text-[11px] font-semibold">
+        Title
+        <textarea
+          value={proposal.title ?? ""}
+          rows={2}
+          onChange={(event) => onChange({ ...proposal, title: event.target.value })}
+          className="mt-1 w-full rounded-xl border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm font-normal outline-none focus:border-[var(--primary)]"
+        />
+      </label>
+      <label className="block text-[11px] font-semibold">
+        Description
+        <textarea
+          value={proposal.description ?? ""}
+          rows={3}
+          onChange={(event) =>
+            onChange({ ...proposal, description: event.target.value })
+          }
+          className="mt-1 w-full rounded-xl border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm font-normal outline-none focus:border-[var(--primary)]"
+        />
+      </label>
+      <p className="text-[11px] text-[var(--foreground)]/60">
+        {proposal.collections.length > 0
+          ? `Files under ${proposal.collections.map((collection) => collection.name).join(", ")}.`
+          : "No matching collection is in the database yet. A taxonomy sync adds it."}
+      </p>
+      <div className="flex gap-2">
+        <button
+          type="button"
+          disabled={busy || !proposal.title?.trim() || !proposal.description?.trim()}
+          onClick={onUse}
+          className="rounded-full bg-[var(--primary)] px-3 py-1 text-xs font-bold text-white disabled:opacity-40"
+        >
+          {busy ? "Saving…" : "Use this"}
+        </button>
+        <button
+          type="button"
+          onClick={onDismiss}
+          className="rounded-full px-2 py-1 text-[11px] font-semibold text-[var(--foreground)]/60"
+        >
+          Dismiss
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function BrandFields({
   productId,
   options,
@@ -152,6 +262,7 @@ function BrandFields({
   onCharacter,
   onAssign,
   onOptionsChange,
+  onUseEnrichment,
 }: {
   productId: number;
   options: BulkCatalogOptions;
@@ -161,11 +272,19 @@ function BrandFields({
   onCharacter: (characterId: string) => void;
   onAssign: (brandId: string, characterId: string) => void;
   onOptionsChange: (next: BulkCatalogOptions) => void;
+  onUseEnrichment: (next: {
+    title: string;
+    brandId: string;
+    characterId: string;
+    collectionIds: number[];
+  }) => void;
 }) {
   const [adding, setAdding] = useState<"brand" | "character" | null>(null);
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [detecting, setDetecting] = useState(false);
+  const [hint, setHint] = useState("");
+  const [enrichment, setEnrichment] = useState<EnrichmentProposal | null>(null);
   const [note, setNote] = useState<{ ok: boolean; message: string } | null>(null);
   const [suggestion, setSuggestion] = useState<{
     brandId: string;
@@ -224,9 +343,33 @@ function BrandFields({
     }
   }
 
-  async function detect() {
+  async function enrich(name: string) {
     setDetecting(true);
     setSuggestion(null);
+    setNote(null);
+    try {
+      const res = await proposeListingEnrichment(productId, name);
+      setNote({ ok: res.ok, message: res.message });
+      setEnrichment(res.proposal);
+    } catch (err) {
+      setNote({
+        ok: false,
+        message: err instanceof Error ? err.message : "Detection failed.",
+      });
+    } finally {
+      setDetecting(false);
+    }
+  }
+
+  async function detect() {
+    const named = hint.trim();
+    if (named) {
+      await enrich(named);
+      return;
+    }
+    setDetecting(true);
+    setSuggestion(null);
+    setEnrichment(null);
     setNote(null);
     try {
       const res = await reclassifyBrandFromVision(productId);
@@ -285,6 +428,13 @@ function BrandFields({
         </label>
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-2">
+        <input
+          value={hint}
+          onChange={(event) => setHint(event.target.value)}
+          placeholder="Name, e.g. Sailor Moon"
+          aria-label="Character or brand for Detect"
+          className="min-w-0 flex-1 rounded-full border border-[var(--border)] bg-[var(--background)] px-3 py-1 text-[11px] outline-none focus:border-[var(--primary)]"
+        />
         <button
           type="button"
           onClick={() => void detect()}
@@ -296,7 +446,7 @@ function BrandFields({
           ) : (
             <Sparkles className="h-3 w-3" />
           )}
-          Detect from photos
+          {hint.trim() ? "Detect with this name" : "Detect from photos"}
         </button>
         <button
           type="button"
@@ -337,6 +487,75 @@ function BrandFields({
             {busy ? "Adding…" : "Add"}
           </button>
         </div>
+      )}
+      {enrichment && (
+        <EnrichmentCard
+          proposal={enrichment}
+          busy={busy || detecting}
+          onChange={setEnrichment}
+          onDismiss={() => setEnrichment(null)}
+          onAddBrand={async () => {
+            if (!enrichment.unmatchedName) return;
+            setBusy(true);
+            setNote(null);
+            try {
+              const res = await createBrand({
+                name: enrichment.unmatchedName,
+                aliases: "",
+                parentBrandId: null,
+              });
+              if (!res.ok) {
+                setNote({ ok: false, message: res.message });
+                return;
+              }
+              onOptionsChange({
+                ...options,
+                brands: [
+                  ...options.brands,
+                  { id: res.slug, name: enrichment.unmatchedName, characters: [] },
+                ].sort((a, b) => a.name.localeCompare(b.name)),
+              });
+              await enrich(enrichment.unmatchedName);
+            } catch (err) {
+              setNote({
+                ok: false,
+                message: err instanceof Error ? err.message : "Could not add that.",
+              });
+            } finally {
+              setBusy(false);
+            }
+          }}
+          onUse={async () => {
+            if (!enrichment.brandId || !enrichment.title || !enrichment.description) return;
+            setBusy(true);
+            setNote(null);
+            try {
+              const res = await applyListingEnrichment(productId, {
+                title: enrichment.title,
+                description: enrichment.description,
+                brandId: enrichment.brandId,
+                characterId: enrichment.characterId,
+              });
+              setNote({ ok: res.ok, message: res.message });
+              if (!res.ok || !res.title) return;
+              onUseEnrichment({
+                title: res.title,
+                brandId: enrichment.brandId,
+                characterId: enrichment.characterId ?? "",
+                collectionIds: res.collectionIds,
+              });
+              setEnrichment(null);
+              setHint("");
+            } catch (err) {
+              setNote({
+                ok: false,
+                message: err instanceof Error ? err.message : "Could not apply that.",
+              });
+            } finally {
+              setBusy(false);
+            }
+          }}
+        />
       )}
       {suggestion && (
         <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px]">
