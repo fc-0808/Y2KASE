@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition, type ReactNode } from "react";
 import {
   Search,
   Check,
@@ -735,6 +735,11 @@ export function ProductsConsole({
   ).length;
   // Rows whose title names an IP the stored classification doesn't match — the
   // ones "Use title brand" would actually move.
+  const selectedMagsafe = flagState(selectedProducts, (product) => product.isMagsafe);
+  const selectedRing = flagState(
+    selectedProducts,
+    (product) => product.hasMagneticRing,
+  );
   const selectedAdoptable = selectedProducts.filter((p) => {
     const health = classification[p.id];
     if (!health?.titleReadsAs) return false;
@@ -1212,43 +1217,25 @@ export function ProductsConsole({
                   onApply={runCollection}
                 />
               )}
-              <div className="flex items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--background)] p-1">
-                <Magnet className="ml-1.5 h-4 w-4 text-[var(--foreground)]/40" />
-                <button
-                  onClick={() => runMagsafe(true)}
-                  disabled={pending}
-                  title="Mark selected as MagSafe"
-                  className="rounded-full bg-[var(--primary)] px-2.5 py-1 text-xs font-bold text-white hover:opacity-90 disabled:opacity-50"
-                >
-                  MagSafe
-                </button>
-                <button
-                  onClick={() => runMagsafe(false)}
-                  disabled={pending}
-                  title="Remove MagSafe from selected"
-                  className="rounded-full px-2 py-1 text-xs font-bold text-[var(--foreground)]/60 hover:bg-[var(--muted)] disabled:opacity-50"
-                >
-                  Remove
-                </button>
-              </div>
-              <div className="flex items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--background)] p-1">
-                <button
-                  onClick={() => runMagneticRing(true)}
-                  disabled={pending}
-                  title="You choose this. Marks a raised ring holder on the back and also marks MagSafe. Vision is not used."
-                  className="rounded-full bg-[var(--primary)] px-2.5 py-1 text-xs font-bold text-white hover:opacity-90 disabled:opacity-50"
-                >
-                  Ring holder
-                </button>
-                <button
-                  onClick={() => runMagneticRing(false)}
-                  disabled={pending}
-                  title="Remove the magnetic ring holder. MagSafe is left as it is."
-                  className="rounded-full px-2 py-1 text-xs font-bold text-[var(--foreground)]/60 hover:bg-[var(--muted)] disabled:opacity-50"
-                >
-                  Remove
-                </button>
-              </div>
+              <FeatureChoice
+                label="MagSafe"
+                state={selectedMagsafe}
+                pending={pending}
+                icon={<Magnet className="ml-1.5 h-4 w-4 text-[var(--foreground)]/40" />}
+                onEnable={() => runMagsafe(true)}
+                onDisable={() => runMagsafe(false)}
+                enableTitle="Mark selected as MagSafe"
+                disableTitle="Remove MagSafe from selected"
+              />
+              <FeatureChoice
+                label="Ring holder"
+                state={selectedRing}
+                pending={pending}
+                onEnable={() => runMagneticRing(true)}
+                onDisable={() => runMagneticRing(false)}
+                enableTitle="You choose this. Marks a raised ring holder on the back and also marks MagSafe. Vision is not used."
+                disableTitle="Remove the magnetic ring holder. MagSafe is left as it is."
+              />
               <button
                 onClick={runTitleRewrite}
                 disabled={pending}
@@ -1454,6 +1441,81 @@ function ConfirmDeleteDialog({
 // ─────────────────────────────────────────────────────────────────────────────
 // One product row — the at-a-glance state panel for a single product.
 // ─────────────────────────────────────────────────────────────────────────────
+type FeatureFlag = "on" | "off" | "mixed";
+
+function flagState<T>(
+  items: readonly T[],
+  read: (item: T) => boolean,
+): FeatureFlag {
+  let on = 0;
+  for (const item of items) if (read(item)) on += 1;
+  if (on === 0) return "off";
+  if (on === items.length) return "on";
+  return "mixed";
+}
+
+function FeatureChoice({
+  label,
+  state,
+  pending,
+  icon,
+  onEnable,
+  onDisable,
+  enableTitle,
+  disableTitle,
+}: {
+  label: string;
+  state: FeatureFlag;
+  pending: boolean;
+  icon?: ReactNode;
+  onEnable: () => void;
+  onDisable: () => void;
+  enableTitle: string;
+  disableTitle: string;
+}) {
+  return (
+    <div
+      role="group"
+      aria-label={label}
+      className="flex items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--background)] p-1"
+    >
+      {icon}
+      <button
+        type="button"
+        onClick={onEnable}
+        disabled={pending}
+        aria-pressed={state === "mixed" ? "mixed" : state === "on"}
+        title={
+          state === "mixed"
+            ? `Some selected products are ${label}. ${enableTitle}`
+            : enableTitle
+        }
+        className={`rounded-full px-2.5 py-1 text-xs font-bold disabled:opacity-50 ${
+          state === "on"
+            ? "bg-[var(--primary)] text-white"
+            : "text-[var(--foreground)]/70 hover:bg-[var(--muted)]"
+        }`}
+      >
+        {label}
+      </button>
+      <button
+        type="button"
+        onClick={onDisable}
+        disabled={pending}
+        aria-pressed={state === "off"}
+        title={disableTitle}
+        className={`rounded-full px-2 py-1 text-xs font-bold disabled:opacity-50 ${
+          state === "off"
+            ? "bg-[var(--muted)] text-[var(--foreground)]"
+            : "text-[var(--foreground)]/60 hover:bg-[var(--muted)]"
+        }`}
+      >
+        Remove
+      </button>
+    </div>
+  );
+}
+
 function ProductRow({
   product,
   selected,
