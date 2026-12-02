@@ -15,6 +15,8 @@ import {
   ArrowDownAZ,
   Play,
   ExternalLink,
+  Eye,
+  EyeOff,
   Images,
   Users,
   SquarePen,
@@ -289,6 +291,50 @@ function SameForAllPanel({
         </SectionCard>
 
         <SharedCatalogApply productIds={productIds} />
+
+        <div className="rounded-2xl border border-[var(--border)] p-3.5">
+          <p className="text-sm font-bold">Publishing</p>
+          <p className="mt-1 text-xs text-[var(--foreground)]/60">
+            Puts every product in this selection on the store, or takes them
+            back to draft.
+          </p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button
+              type="button"
+              disabled={pending}
+              onClick={() =>
+                startTransition(async () => {
+                  const res = await bulkUpdateProducts({
+                    productIds,
+                    status: "active",
+                  });
+                  onSaved(res);
+                })
+              }
+              className="inline-flex items-center gap-1.5 rounded-full bg-[var(--primary)] px-4 py-2 text-sm font-bold text-white disabled:opacity-40"
+            >
+              <Eye className="h-4 w-4" />
+              Publish {productIds.length}
+            </button>
+            <button
+              type="button"
+              disabled={pending}
+              onClick={() =>
+                startTransition(async () => {
+                  const res = await bulkUpdateProducts({
+                    productIds,
+                    status: "draft",
+                  });
+                  onSaved(res);
+                })
+              }
+              className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] px-4 py-2 text-sm font-semibold hover:border-[var(--primary)] disabled:opacity-40"
+            >
+              <EyeOff className="h-4 w-4" />
+              Unpublish
+            </button>
+          </div>
+        </div>
       </div>
 
       <FooterBar
@@ -548,6 +594,7 @@ function IndividualWorkspace({
   } | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [checked, setChecked] = useState<Set<number>>(new Set());
   const savingRef = useRef(false);
 
   useEffect(() => {
@@ -790,6 +837,48 @@ function IndividualWorkspace({
     }
   }
 
+  function toggleChecked(id: number) {
+    setChecked((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  async function setVisibility(status: "active" | "draft") {
+    const ids = order.filter((id) => checked.has(id));
+    if (ids.length === 0 || savingRef.current) return;
+    savingRef.current = true;
+    setSaving(true);
+    setSaveError(null);
+    try {
+      if (status === "active") {
+        const dirty = ids.filter((id) => dirtyIds.has(id) && drafts[id]);
+        if (dirty.length > 0) {
+          const saved = await bulkSaveProducts(
+            dirty.map((id) => toPerProductSave(id, drafts[id]!)),
+          );
+          if (!saved.ok) {
+            setSaveError(saved.message);
+            return;
+          }
+        }
+      }
+      const res = await bulkUpdateProducts({ productIds: ids, status });
+      if (!res.ok) {
+        setSaveError(res.message);
+        return;
+      }
+      onSaved(res);
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : "Publish failed.");
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
+    }
+  }
+
   const cropImage =
     cropTarget == null
       ? null
@@ -820,6 +909,23 @@ function IndividualWorkspace({
       <div className="flex min-h-0 flex-1">
         {/* ── Product list (master) ─────────────────────────────────────── */}
         <aside className="w-56 shrink-0 overflow-y-auto border-r border-[var(--border)] sm:w-64">
+          <label className="flex items-center gap-2 border-b border-[var(--border)] px-3 py-2 text-[11px] font-semibold text-[var(--foreground)]/60">
+            <input
+              type="checkbox"
+              checked={order.length > 0 && checked.size === order.length}
+              ref={(el) => {
+                if (el) {
+                  el.indeterminate =
+                    checked.size > 0 && checked.size < order.length;
+                }
+              }}
+              onChange={(event) =>
+                setChecked(event.target.checked ? new Set(order) : new Set())
+              }
+            />
+            Select to publish
+            {checked.size > 0 ? ` · ${checked.size}` : ""}
+          </label>
           <ul>
             {order.map((id) => {
               const p = meta[id];
@@ -827,10 +933,18 @@ function IndividualWorkspace({
               const isActive = id === activeId;
               const isDirty = dirtyIds.has(id);
               return (
-                <li key={id}>
+                <li key={id} className="flex items-stretch border-b border-[var(--border)]">
+                  <label className="grid place-items-center px-2">
+                    <input
+                      type="checkbox"
+                      checked={checked.has(id)}
+                      aria-label={`Select ${p.title} to publish`}
+                      onChange={() => toggleChecked(id)}
+                    />
+                  </label>
                   <button
                     onClick={() => selectProduct(id)}
-                    className={`flex w-full items-center gap-2.5 border-b border-[var(--border)] px-3 py-2.5 text-left transition ${
+                    className={`flex min-w-0 flex-1 items-center gap-2.5 py-2.5 pr-3 text-left transition ${
                       isActive
                         ? "bg-[var(--primary)]/8"
                         : "hover:bg-[var(--muted)]/50"
@@ -856,6 +970,8 @@ function IndividualWorkspace({
                         {p.title}
                       </p>
                       <p className="text-[11px] text-[var(--foreground)]/55">
+                        {p.status === "active" ? "Live" : "Draft"}
+                        {" · "}
                         {p.productType === "iphone_case"
                           ? summarizeModels(d.models)
                           : hasCompatibilityAxis(p.productType)
@@ -1169,6 +1285,17 @@ function IndividualWorkspace({
           dirtyIds.size > 0
             ? `${dirtyIds.size} product${dirtyIds.size === 1 ? "" : "s"} edited`
             : undefined
+        }
+        extra={
+          <button
+            type="button"
+            disabled={checked.size === 0 || saving}
+            onClick={() => void setVisibility("active")}
+            className="inline-flex items-center gap-1.5 rounded-full border border-[var(--primary)] px-4 py-2 text-sm font-bold text-[var(--primary)] disabled:opacity-40"
+          >
+            <Eye className="h-4 w-4" />
+            Publish {checked.size > 0 ? checked.size : ""}
+          </button>
         }
       />
     </>
@@ -1726,6 +1853,7 @@ function FooterBar({
   pending,
   note,
   error,
+  extra,
 }: {
   onClose: () => void;
   primaryLabel: string;
@@ -1734,6 +1862,7 @@ function FooterBar({
   pending: boolean;
   note?: string;
   error?: string | null;
+  extra?: React.ReactNode;
 }) {
   return (
     <div className="border-t border-[var(--border)] px-5 py-4">
@@ -1755,6 +1884,8 @@ function FooterBar({
             <span className="text-xs text-[var(--foreground)]/55">{note}</span>
           )}
         </div>
+        <div className="flex items-center gap-2">
+          {extra}
         <button
           type="button"
           onClick={onPrimary}
@@ -1768,6 +1899,7 @@ function FooterBar({
           )}
           {primaryLabel}
         </button>
+        </div>
       </div>
     </div>
   );
