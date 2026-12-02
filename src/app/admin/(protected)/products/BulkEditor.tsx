@@ -59,12 +59,21 @@ import {
   mediaTagStyles,
 } from "./CustomVariationsEditor";
 import {
+  assignProductsToCollection,
+  bulkSetMagsafe,
   bulkUpdateProducts,
+  getBulkCatalogOptions,
   getBulkEditProducts,
   bulkSaveProducts,
+  removeProductsFromCollection,
+  setMagneticRingHolders,
+  type BulkCatalogOptions,
+  type BulkCatalogState,
   type BulkEditProduct,
   type PerProductSave,
 } from "./actions";
+import { updateProductBrand } from "./[id]/actions";
+import { BulkCatalogEditor } from "./BulkCatalogEditor";
 import {
   setImageVariationTag,
   syncCustomDraftMedia,
@@ -99,6 +108,7 @@ type Draft = {
   customStyles: CustomStyle[];
   /** Display strings for canonical bundle prices, keyed by style name. */
   stylePrices: Record<string, string>;
+  catalog: BulkCatalogState;
 };
 
 export function BulkEditor({
@@ -124,8 +134,8 @@ export function BulkEditor({
             <h2 className="text-lg font-black">Bulk edit variations</h2>
             <p className="text-xs text-[var(--foreground)]/60">
               {count} selected · {caseCount} iPhone case
-              {caseCount === 1 ? "" : "s"} — style bundles apply to iPhone
-              cases; device fit can be edited per product.
+              {caseCount === 1 ? "" : "s"} — styles, device fit, MagSafe,
+              brand, character and collections.
             </p>
           </div>
 
@@ -277,6 +287,8 @@ function SameForAllPanel({
         >
           <ModelAvailabilityPicker selected={models} onChange={setModels} />
         </SectionCard>
+
+        <SharedCatalogApply productIds={productIds} />
       </div>
 
       <FooterBar
@@ -287,6 +299,222 @@ function SameForAllPanel({
         pending={pending}
       />
     </>
+  );
+}
+
+function SharedCatalogApply({ productIds }: { productIds: number[] }) {
+  const [options, setOptions] = useState<BulkCatalogOptions | null>(null);
+  const [magsafe, setMagsafe] = useState<"on" | "off" | "">("");
+  const [ring, setRing] = useState<"on" | "off" | "">("");
+  const [brandId, setBrandId] = useState("");
+  const [characterId, setCharacterId] = useState("");
+  const [applyBrand, setApplyBrand] = useState(false);
+  const [collectionId, setCollectionId] = useState("");
+  const [collectionMode, setCollectionMode] = useState<"add" | "remove">("add");
+  const [query, setQuery] = useState("");
+  const [pending, startTransition] = useTransition();
+  const [message, setMessage] = useState<string | null>(null);
+  const [ok, setOk] = useState(true);
+
+  useEffect(() => {
+    let cancelled = false;
+    getBulkCatalogOptions().then((next) => {
+      if (!cancelled) setOptions(next);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const characters =
+    options?.brands.find((brand) => brand.id === brandId)?.characters ?? [];
+  const collections = (options?.collections ?? []).filter((collection) =>
+    collection.pathLabel.toLowerCase().includes(query.trim().toLowerCase()),
+  );
+  const ready =
+    magsafe !== "" || ring !== "" || applyBrand || collectionId !== "";
+
+  function apply() {
+    setMessage(null);
+    startTransition(async () => {
+      const notes: string[] = [];
+      if (magsafe !== "") {
+        const res = await bulkSetMagsafe(productIds, magsafe === "on");
+        if (!res.ok) {
+          setOk(false);
+          setMessage(res.message);
+          return;
+        }
+        notes.push(res.message);
+      }
+      if (ring !== "") {
+        const res = await setMagneticRingHolders(productIds, ring === "on");
+        if (!res.ok) {
+          setOk(false);
+          setMessage(res.message);
+          return;
+        }
+        notes.push(res.message);
+      }
+      if (applyBrand) {
+        const results = await Promise.all(
+          productIds.map((id) =>
+            updateProductBrand(id, brandId || null, characterId || null),
+          ),
+        );
+        const failed = results.find((result) => !result.ok);
+        if (failed) {
+          setOk(false);
+          setMessage(failed.message);
+          return;
+        }
+        notes.push(
+          `Set brand on ${productIds.length} product${productIds.length === 1 ? "" : "s"}.`,
+        );
+      }
+      if (collectionId) {
+        const id = Number(collectionId);
+        const res =
+          collectionMode === "add"
+            ? await assignProductsToCollection(productIds, id)
+            : await removeProductsFromCollection(productIds, id);
+        if (!res.ok) {
+          setOk(false);
+          setMessage(res.message);
+          return;
+        }
+        notes.push(res.message);
+      }
+      setOk(true);
+      setMessage(notes.join(" "));
+    });
+  }
+
+  return (
+    <div className="rounded-2xl border border-[var(--border)] p-3.5">
+      <p className="text-sm font-bold">Catalog for every selected product</p>
+      <p className="mt-1 text-xs text-[var(--foreground)]/60">
+        MagSafe, ring holder, brand, character and collection membership. Leave
+        a control blank to leave that field alone.
+      </p>
+      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+        <label className="text-xs font-semibold">
+          MagSafe
+          <select
+            value={magsafe}
+            onChange={(event) => setMagsafe(event.target.value as "on" | "off" | "")}
+            className="mt-1 w-full rounded-xl border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm"
+          >
+            <option value="">Leave unchanged</option>
+            <option value="on">Turn on</option>
+            <option value="off">Turn off</option>
+          </select>
+        </label>
+        <label className="text-xs font-semibold">
+          Ring holder
+          <select
+            value={ring}
+            onChange={(event) => setRing(event.target.value as "on" | "off" | "")}
+            className="mt-1 w-full rounded-xl border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm"
+          >
+            <option value="">Leave unchanged</option>
+            <option value="on">Turn on (also marks MagSafe)</option>
+            <option value="off">Turn off</option>
+          </select>
+        </label>
+        <label className="text-xs font-semibold">
+          Brand
+          <select
+            value={brandId}
+            onChange={(event) => {
+              setBrandId(event.target.value);
+              setCharacterId("");
+              setApplyBrand(true);
+            }}
+            className="mt-1 w-full rounded-xl border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm"
+          >
+            <option value="">No brand</option>
+            {(options?.brands ?? []).map((brand) => (
+              <option key={brand.id} value={brand.id}>
+                {brand.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="text-xs font-semibold">
+          Character
+          <select
+            value={characterId}
+            onChange={(event) => {
+              setCharacterId(event.target.value);
+              setApplyBrand(true);
+            }}
+            disabled={!brandId}
+            className="mt-1 w-full rounded-xl border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm disabled:opacity-50"
+          >
+            <option value="">Brand only</option>
+            {characters.map((character) => (
+              <option key={character.id} value={character.id}>
+                {character.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <label className="mt-2 flex items-center gap-2 text-xs font-semibold">
+        <input
+          type="checkbox"
+          checked={applyBrand}
+          onChange={(event) => setApplyBrand(event.target.checked)}
+        />
+        Apply this brand and character
+      </label>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <input
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder="Search collections"
+          className="w-36 rounded-xl border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm"
+        />
+        <select
+          value={collectionId}
+          onChange={(event) => setCollectionId(event.target.value)}
+          className="min-w-0 flex-1 rounded-xl border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm"
+        >
+          <option value="">Collection</option>
+          {collections.slice(0, 80).map((collection) => (
+            <option key={collection.id} value={collection.id}>
+              {collection.pathLabel}
+            </option>
+          ))}
+        </select>
+        <select
+          value={collectionMode}
+          onChange={(event) =>
+            setCollectionMode(event.target.value as "add" | "remove")
+          }
+          className="rounded-xl border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm"
+        >
+          <option value="add">Add</option>
+          <option value="remove">Remove</option>
+        </select>
+      </div>
+      <button
+        type="button"
+        onClick={apply}
+        disabled={!ready || pending}
+        className="mt-3 rounded-full bg-[var(--primary)] px-4 py-2 text-sm font-bold text-white disabled:opacity-40"
+      >
+        {pending
+          ? "Applying…"
+          : `Apply catalog to ${productIds.length} product${productIds.length === 1 ? "" : "s"}`}
+      </button>
+      {message && (
+        <p className={`mt-2 text-xs font-semibold ${ok ? "text-green-600" : "text-red-500"}`}>
+          {message}
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -305,6 +533,10 @@ function IndividualWorkspace({
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [meta, setMeta] = useState<Record<number, BulkEditProduct>>({});
+  const [catalogOptions, setCatalogOptions] = useState<BulkCatalogOptions>({
+    brands: [],
+    collections: [],
+  });
   const [order, setOrder] = useState<number[]>([]);
   const [drafts, setDrafts] = useState<Record<number, Draft>>({});
   // Serialized baseline per product → cheap dirty detection.
@@ -321,8 +553,10 @@ function IndividualWorkspace({
   useEffect(() => {
     let cancelled = false;
     getBulkEditProducts(productIds)
-      .then((rows) => {
+      .then((result) => {
         if (cancelled) return;
+        const rows = result.products;
+        setCatalogOptions(result.catalog);
         // Preserve the operator's selection order.
         const byId = new Map(rows.map((r) => [r.id, r]));
         const ordered = productIds.filter((id) => byId.has(id));
@@ -865,6 +1099,13 @@ function IndividualWorkspace({
                   )}
                 </>
               )}
+
+              <BulkCatalogEditor
+                productType={activeMeta.productType}
+                options={catalogOptions}
+                value={active.catalog}
+                onChange={(catalog) => updateActive({ catalog })}
+              />
 
               <div className="rounded-2xl border border-[var(--border)] p-3.5">
                 <MediaOrderEditor
@@ -1650,6 +1891,15 @@ function draftFromProduct(p: BulkEditProduct): Draft {
       p.currency,
       p.stylePrices,
     ),
+    catalog: {
+      magsafe: p.magsafe,
+      magneticRing: p.magneticRing,
+      brandId: p.brandId,
+      characterId: p.characterId,
+      collectionIds: p.collectionIds,
+      colors: p.colors,
+      motifs: p.motifs,
+    },
   };
 }
 
@@ -1673,6 +1923,7 @@ function serializeDraft(d: Draft): string {
     containsMultipleProducts: d.containsMultipleProducts,
     customStyles: d.customStyles,
     stylePrices: d.stylePrices,
+    catalog: d.catalog,
   });
 }
 
@@ -1699,5 +1950,6 @@ function toPerProductSave(productId: number, d: Draft): PerProductSave {
     containsMultipleProducts: d.containsMultipleProducts,
     customStyles: d.customStyles,
     stylePrices: d.stylePrices,
+    catalog: d.catalog,
   };
 }

@@ -1,0 +1,325 @@
+"use client";
+
+import { useMemo, useState, type ReactNode } from "react";
+import { Magnet, Palette, Shapes, Tags, X } from "lucide-react";
+import { COLOR_FAMILIES, type ColorFamilySlug } from "@/lib/catalog/colors";
+import { MOTIF_FAMILIES, type MotifFamilySlug } from "@/lib/catalog/motifs";
+import { productTypeOffersMagSafe } from "@/lib/catalog/devices";
+import type { BulkCatalogOptions, BulkCatalogState } from "./actions";
+
+/**
+ * The classification controls from the single product page: MagSafe, the ring
+ * holder, brand and character, collection membership, colors and motifs.
+ */
+export function BulkCatalogEditor({
+  productType,
+  options,
+  value,
+  onChange,
+}: {
+  productType: string;
+  options: BulkCatalogOptions;
+  value: BulkCatalogState;
+  onChange: (next: BulkCatalogState) => void;
+}) {
+  const offersMagSafe = productTypeOffersMagSafe(productType);
+  const characters = useMemo(
+    () => options.brands.find((brand) => brand.id === value.brandId)?.characters ?? [],
+    [options.brands, value.brandId],
+  );
+  const selectedCollections = options.collections.filter((collection) =>
+    value.collectionIds.includes(collection.id),
+  );
+
+  function patch(next: Partial<BulkCatalogState>) {
+    onChange({ ...value, ...next });
+  }
+
+  function setBrand(brandId: string) {
+    patch({ brandId, characterId: "" });
+  }
+
+  function toggleCollection(id: number, member: boolean) {
+    const ids = new Set(value.collectionIds);
+    if (member) ids.add(id);
+    else ids.delete(id);
+    patch({ collectionIds: [...ids] });
+  }
+
+  function toggleColor(slug: ColorFamilySlug) {
+    const colors = value.colors.includes(slug)
+      ? value.colors.filter((color) => color !== slug)
+      : [...value.colors, slug];
+    patch({ colors });
+  }
+
+  function toggleMotif(slug: MotifFamilySlug) {
+    const motifs = value.motifs.includes(slug)
+      ? value.motifs.filter((motif) => motif !== slug)
+      : [...value.motifs, slug];
+    patch({ motifs });
+  }
+
+  return (
+    <div className="rounded-2xl border border-[var(--border)] p-3.5">
+      <p className="mb-3 flex items-center gap-1.5 text-sm font-bold">
+        <Tags className="h-4 w-4" /> Catalog
+      </p>
+      <div className="space-y-4">
+        {offersMagSafe && (
+          <div className="grid gap-2 sm:grid-cols-2">
+            <SwitchRow
+              label="MagSafe"
+              hint="Marks the case MagSafe and files it in that collection."
+              checked={value.magsafe}
+              onChange={(magsafe) =>
+                patch(
+                  magsafe
+                    ? { magsafe: true }
+                    : { magsafe: false, magneticRing: false },
+                )
+              }
+            />
+            <SwitchRow
+              label="Ring holder"
+              hint="A raised ring on the back. Turning this on also marks MagSafe."
+              checked={value.magneticRing}
+              onChange={(magneticRing) =>
+                patch(
+                  magneticRing
+                    ? { magneticRing: true, magsafe: true }
+                    : { magneticRing: false },
+                )
+              }
+            />
+          </div>
+        )}
+
+        <div className="grid gap-2 sm:grid-cols-2">
+          <label className="block text-xs font-semibold">
+            Brand
+            <select
+              value={value.brandId}
+              onChange={(event) => setBrand(event.target.value)}
+              className="mt-1 w-full rounded-xl border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm outline-none focus:border-[var(--primary)]"
+            >
+              <option value="">No brand</option>
+              {options.brands.map((brand) => (
+                <option key={brand.id} value={brand.id}>
+                  {brand.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="block text-xs font-semibold">
+            Character
+            <select
+              value={value.characterId}
+              onChange={(event) => patch({ characterId: event.target.value })}
+              disabled={!value.brandId || characters.length === 0}
+              className="mt-1 w-full rounded-xl border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm outline-none focus:border-[var(--primary)] disabled:opacity-50"
+            >
+              <option value="">Brand only</option>
+              {characters.map((character) => (
+                <option key={character.id} value={character.id}>
+                  {character.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+
+        <CollectionPicker
+          options={options.collections}
+          selected={selectedCollections}
+          onAdd={(id) => toggleCollection(id, true)}
+          onRemove={(id) => toggleCollection(id, false)}
+        />
+
+        <ChipGroup
+          icon={<Palette className="h-3.5 w-3.5" />}
+          title="Colors"
+          items={COLOR_FAMILIES.map((family) => ({
+            id: family.slug,
+            label: family.label,
+          }))}
+          selected={value.colors}
+          onToggle={(id) => toggleColor(id as ColorFamilySlug)}
+        />
+        <ChipGroup
+          icon={<Shapes className="h-3.5 w-3.5" />}
+          title="Motifs"
+          items={MOTIF_FAMILIES.map((family) => ({
+            id: family.slug,
+            label: family.label,
+          }))}
+          selected={value.motifs}
+          onToggle={(id) => toggleMotif(id as MotifFamilySlug)}
+        />
+      </div>
+    </div>
+  );
+}
+
+function SwitchRow({
+  label,
+  hint,
+  checked,
+  onChange,
+}: {
+  label: string;
+  hint: string;
+  checked: boolean;
+  onChange: (value: boolean) => void;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      title={hint}
+      onClick={() => onChange(!checked)}
+      className="flex items-center justify-between gap-3 rounded-xl border border-[var(--border)] px-3 py-2 text-left text-sm font-semibold hover:border-[var(--primary)]"
+    >
+      <span className="flex items-center gap-1.5">
+        <Magnet className="h-3.5 w-3.5" />
+        {label}
+      </span>
+      <span
+        className={`relative h-5 w-9 shrink-0 rounded-full transition ${
+          checked ? "bg-[var(--primary)]" : "bg-[var(--border)]"
+        }`}
+      >
+        <span
+          className={`absolute top-0.5 left-0.5 h-4 w-4 rounded-full bg-white transition-transform ${
+            checked ? "translate-x-4" : ""
+          }`}
+        />
+      </span>
+    </button>
+  );
+}
+
+function CollectionPicker({
+  options,
+  selected,
+  onAdd,
+  onRemove,
+}: {
+  options: BulkCatalogOptions["collections"];
+  selected: BulkCatalogOptions["collections"];
+  onAdd: (id: number) => void;
+  onRemove: (id: number) => void;
+}) {
+  const [query, setQuery] = useState("");
+  const [pick, setPick] = useState("");
+  const available = useMemo(() => {
+    const chosen = new Set(selected.map((collection) => collection.id));
+    const needle = query.trim().toLowerCase();
+    return options.filter((collection) => {
+      if (chosen.has(collection.id)) return false;
+      if (!needle) return true;
+      return collection.pathLabel.toLowerCase().includes(needle);
+    });
+  }, [options, query, selected]);
+
+  return (
+    <div>
+      <p className="mb-1.5 text-xs font-semibold">Collections</p>
+      <div className="mb-2 flex flex-wrap gap-1.5">
+        {selected.length === 0 && (
+          <span className="text-[11px] text-[var(--foreground)]/45">
+            Not filed in a collection.
+          </span>
+        )}
+        {selected.map((collection) => (
+          <button
+            key={collection.id}
+            type="button"
+            onClick={() => onRemove(collection.id)}
+            className="inline-flex items-center gap-1 rounded-full bg-[var(--muted)] px-2 py-0.5 text-[11px] font-semibold hover:text-[var(--primary)]"
+            title={`Remove from ${collection.pathLabel}`}
+          >
+            {collection.pathLabel}
+            <X className="h-3 w-3" />
+          </button>
+        ))}
+      </div>
+      <div className="flex gap-2">
+        <input
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder="Search collections"
+          className="w-36 shrink-0 rounded-xl border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm outline-none focus:border-[var(--primary)]"
+        />
+        <select
+          value={pick}
+          onChange={(event) => setPick(event.target.value)}
+          className="min-w-0 flex-1 rounded-xl border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm outline-none focus:border-[var(--primary)]"
+        >
+          <option value="">Add a collection</option>
+          {available.slice(0, 80).map((collection) => (
+            <option key={collection.id} value={collection.id}>
+              {collection.pathLabel}
+            </option>
+          ))}
+        </select>
+        <button
+          type="button"
+          disabled={!pick}
+          onClick={() => {
+            onAdd(Number(pick));
+            setPick("");
+          }}
+          className="rounded-full bg-[var(--primary)] px-3 text-xs font-bold text-white disabled:opacity-40"
+        >
+          Add
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function ChipGroup({
+  icon,
+  title,
+  items,
+  selected,
+  onToggle,
+}: {
+  icon: ReactNode;
+  title: string;
+  items: { id: string; label: string }[];
+  selected: readonly string[];
+  onToggle: (id: string) => void;
+}) {
+  const chosen = new Set(selected);
+  return (
+    <div>
+      <p className="mb-1.5 flex items-center gap-1 text-xs font-semibold">
+        {icon}
+        {title}
+      </p>
+      <div className="flex flex-wrap gap-1">
+        {items.map((item) => {
+          const on = chosen.has(item.id);
+          return (
+            <button
+              key={item.id}
+              type="button"
+              aria-pressed={on}
+              onClick={() => onToggle(item.id)}
+              className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${
+                on
+                  ? "border-[var(--primary)] bg-[var(--primary)] text-white"
+                  : "border-[var(--border)] text-[var(--foreground)]/70 hover:border-[var(--primary)]"
+              }`}
+            >
+              {item.label}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}

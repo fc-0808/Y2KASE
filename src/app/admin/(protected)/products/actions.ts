@@ -16,7 +16,7 @@ import {
   productCollections,
   collections,
 } from "@/lib/db/schema";
-import { applyMagSafeCopy, removeMagSafeCopy } from "@/lib/catalog/magsafe";
+import { MAGSAFE_TAG, applyMagSafeCopy, removeMagSafeCopy } from "@/lib/catalog/magsafe";
 import { MAGNETIC_RING_TAG } from "@/lib/catalog/magnetic-ring";
 import { productTypeOffersMagSafe } from "@/lib/catalog/devices";
 import { applyCollectionTaxonomy } from "@/lib/catalog/taxonomy-sync";
@@ -49,7 +49,13 @@ import {
   rewriteTitleKeepingBrand,
   scrubExcludedIdentity,
 } from "@/lib/catalog/listing-title-service";
-import { updateProductBrand, updateProductTitle } from "./[id]/actions";
+import {
+  saveProductColors,
+  saveProductMotifs,
+  updateProductBrand,
+  updateProductTitle,
+} from "./[id]/actions";
+import { getAdminCollectionOptions } from "@/lib/collections";
 import { requireAdmin } from "@/lib/auth";
 import { getProductSlugById } from "@/lib/products";
 import {
@@ -1559,6 +1565,34 @@ export type BulkEditProduct = {
   containsMultipleProducts: boolean;
   customStyles: CustomStyle[];
   stylePrices: Partial<Record<string, number>>;
+  magsafe: boolean;
+  magneticRing: boolean;
+  brandId: string;
+  characterId: string;
+  collectionIds: number[];
+  colors: string[];
+  motifs: string[];
+};
+
+/** Brands and collections the bulk editor can assign. Loaded once per open. */
+export type BulkCatalogOptions = {
+  brands: {
+    id: string;
+    name: string;
+    characters: { id: string; name: string }[];
+  }[];
+  collections: { id: number; pathLabel: string; kind: string }[];
+};
+
+/** Classification edited beside variations. Saved with the rest of the draft. */
+export type BulkCatalogState = {
+  magsafe: boolean;
+  magneticRing: boolean;
+  brandId: string;
+  characterId: string;
+  collectionIds: number[];
+  colors: string[];
+  motifs: string[];
 };
 
 /** A single product's curated state, sent back to {@link bulkSaveProducts}. */
@@ -1573,6 +1607,7 @@ export type PerProductSave = {
   containsMultipleProducts: boolean;
   customStyles: CustomStyle[];
   stylePrices: Record<string, string>;
+  catalog: BulkCatalogState;
 };
 
 export type BulkSaveResult = {
@@ -1586,16 +1621,42 @@ export type BulkSaveResult = {
  * Load the full editable state for a set of products. Admin-guarded; returns
  * results in the same priority order the list uses (drafts feel "first").
  */
-export async function getBulkEditProducts(
-  ids: number[],
-): Promise<BulkEditProduct[]> {
+export async function getBulkCatalogOptions(): Promise<BulkCatalogOptions> {
   const session = await requireAdmin(await headers());
-  if (!session) return [];
+  if (!session) return { brands: [], collections: [] };
+  await ensureBrandRegistry();
+  const collectionRows = await getAdminCollectionOptions();
+  return {
+    brands: listBrandOptions().map((brand) => ({
+      id: brand.id,
+      name: brand.name,
+      characters: brand.characters.map((character) => ({
+        id: character.id,
+        name: character.name,
+      })),
+    })),
+    collections: collectionRows.map((collection) => ({
+      id: collection.id,
+      pathLabel: collection.pathLabel,
+      kind: collection.kind,
+    })),
+  };
+}
+
+export async function getBulkEditProducts(ids: number[]): Promise<{
+  products: BulkEditProduct[];
+  catalog: BulkCatalogOptions;
+}> {
+  const session = await requireAdmin(await headers());
+  if (!session) return { products: [], catalog: { brands: [], collections: [] } };
 
   const wanted = Array.from(new Set(ids)).filter((n) => Number.isFinite(n));
-  if (wanted.length === 0) return [];
+  if (wanted.length === 0) {
+    return { products: [], catalog: await getBulkCatalogOptions() };
+  }
 
-  const rows = await db.query.products.findMany({
+  const [rows, catalog] = await Promise.all([
+    db.query.products.findMany({
     where: inArray(products.id, wanted),
     columns: {
       id: true,
@@ -1610,6 +1671,11 @@ export async function getBulkEditProducts(
       containsMultipleProducts: true,
       customStyles: true,
       stylePrices: true,
+      tags: true,
+      brandName: true,
+      characterName: true,
+      colors: true,
+      motifs: true,
     },
     with: {
       images: {
@@ -1623,14 +1689,21 @@ export async function getBulkEditProducts(
         orderBy: (img, { asc }) => asc(img.position),
       },
       options: { columns: { name: true, values: true } },
+      collections: { columns: { collectionId: true } },
     },
-  });
+  }),
+    getBulkCatalogOptions(),
+  ]);
 
-  return rows.map((p): BulkEditProduct => {
+  return {
+    catalog,
+    products: rows.map((p): BulkEditProduct => {
     const sourceLeaf =
       p.sourceFolder?.split(/[\\/]/).filter(Boolean).at(-1) ?? null;
     const internalSource =
       sourceLeaf && isInternalMediaDirectory(sourceLeaf) ? sourceLeaf : null;
+    const brand = resolveBrandAssignment(p.brandName, p.characterName);
+    const tags = p.tags ?? [];
     return {
       id: p.id,
       title: p.title,
@@ -1660,8 +1733,110 @@ export async function getBulkEditProducts(
         p.productType,
       ),
       stylePrices: p.stylePrices ?? {},
+      magsafe: tags.includes(MAGSAFE_TAG),
+      magneticRing: tags.includes(MAGNETIC_RING_TAG),
+      brandId: brand.ok ? brand.brand.id : "",
+      characterId: brand.ok ? (brand.character?.id ?? "") : "",
+      collectionIds: p.collections.map((row) => row.collectionId),
+      colors: p.colors ?? [],
+      motifs: p.motifs ?? [],
     };
+    }),
+  };
+}
+
+function sameMembers(left: readonly string[], right: readonly string[]): boolean {
+  if (left.length !== right.length) return false;
+  const seen = new Set(left);
+  return right.every((value) => seen.has(value));
+}
+
+/**
+ * Write MagSafe, the ring holder, brand, character, collections, colors and
+ * motifs. Brand filing owns brand and character collections; other membership
+ * the operator changed is applied after that.
+ */
+async function syncProductCatalog(
+  productId: number,
+  next: BulkCatalogState,
+  kindOf: ReadonlyMap<number, string>,
+): Promise<{ ok: boolean; message: string }> {
+  const product = await db.query.products.findFirst({
+    where: eq(products.id, productId),
+    columns: {
+      id: true,
+      tags: true,
+      brandName: true,
+      characterName: true,
+      colors: true,
+      motifs: true,
+      productType: true,
+    },
+    with: { collections: { columns: { collectionId: true } } },
   });
+  if (!product) return { ok: false, message: `#${productId}: not found.` };
+
+  const resolved = resolveBrandAssignment(product.brandName, product.characterName);
+  const brandId = resolved.ok ? resolved.brand.id : "";
+  const characterId = resolved.ok ? (resolved.character?.id ?? "") : "";
+  const brandChanged = next.brandId !== brandId || next.characterId !== characterId;
+  if (brandChanged) {
+    const res = await updateProductBrand(
+      productId,
+      next.brandId || null,
+      next.characterId || null,
+    );
+    if (!res.ok) return { ok: false, message: res.message };
+  }
+
+  const originalIds = new Set(product.collections.map((row) => row.collectionId));
+  const target = new Set(next.collectionIds);
+  if (brandChanged) {
+    const after = await db.query.products.findFirst({
+      where: eq(products.id, productId),
+      columns: { id: true },
+      with: { collections: { columns: { collectionId: true } } },
+    });
+    const filed = new Set((after?.collections ?? []).map((row) => row.collectionId));
+    for (const [id, kind] of kindOf) {
+      if (!BRAND_COLLECTION_KINDS.has(kind)) continue;
+      if (filed.has(id)) target.add(id);
+      else target.delete(id);
+    }
+  }
+  for (const id of target) {
+    if (originalIds.has(id)) continue;
+    const res = await setProductCollection(productId, id, true);
+    if (!res.ok) return res;
+  }
+  for (const id of originalIds) {
+    if (target.has(id)) continue;
+    const res = await setProductCollection(productId, id, false);
+    if (!res.ok) return res;
+  }
+
+  if (!sameMembers(product.colors ?? [], next.colors)) {
+    const res = await saveProductColors(productId, next.colors);
+    if (!res.ok) return { ok: false, message: res.message };
+  }
+  if (!sameMembers(product.motifs ?? [], next.motifs)) {
+    const res = await saveProductMotifs(productId, next.motifs);
+    if (!res.ok) return { ok: false, message: res.message };
+  }
+
+  if (productTypeOffersMagSafe(product.productType)) {
+    const tags = product.tags ?? [];
+    if (tags.includes(MAGSAFE_TAG) !== next.magsafe) {
+      const res = await bulkSetMagsafe([productId], next.magsafe);
+      if (!res.ok) return { ok: false, message: res.message };
+    }
+    if (tags.includes(MAGNETIC_RING_TAG) !== next.magneticRing) {
+      const res = await setMagneticRingHolders([productId], next.magneticRing);
+      if (!res.ok) return { ok: false, message: res.message };
+    }
+  }
+
+  return { ok: true, message: "Saved." };
 }
 
 /**
@@ -1680,6 +1855,10 @@ export async function bulkSaveProducts(
     return { ok: false, message: "No changes to save.", saved: 0, failed: [] };
   }
 
+  const catalog = await getBulkCatalogOptions();
+  const kindOf = new Map(
+    catalog.collections.map((collection) => [collection.id, collection.kind]),
+  );
   const results = await Promise.all(
     items.map(async (item) => {
       try {
@@ -1694,9 +1873,24 @@ export async function bulkSaveProducts(
           customStyles: item.customStyles,
           stylePrices: item.stylePrices,
         });
-        return res.ok
-          ? ({ ok: true as const })
-          : ({ ok: false as const, productId: item.productId, message: res.message });
+        if (!res.ok) {
+          return { ok: false as const, productId: item.productId, message: res.message };
+        }
+        if (item.catalog) {
+          const catalogResult = await syncProductCatalog(
+            item.productId,
+            item.catalog,
+            kindOf,
+          );
+          if (!catalogResult.ok) {
+            return {
+              ok: false as const,
+              productId: item.productId,
+              message: catalogResult.message,
+            };
+          }
+        }
+        return { ok: true as const };
       } catch (err) {
         return {
           ok: false as const,
