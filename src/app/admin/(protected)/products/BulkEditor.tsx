@@ -1101,10 +1101,12 @@ function IndividualWorkspace({
               )}
 
               <BulkCatalogEditor
+                productId={activeMeta.id}
                 productType={activeMeta.productType}
                 options={catalogOptions}
                 value={active.catalog}
                 onChange={(catalog) => updateActive({ catalog })}
+                onOptionsChange={setCatalogOptions}
               />
 
               <div className="rounded-2xl border border-[var(--border)] p-3.5">

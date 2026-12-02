@@ -1,26 +1,31 @@
 "use client";
 
 import { useMemo, useState, type ReactNode } from "react";
-import { Magnet, Palette, Shapes, Tags, X } from "lucide-react";
+import { Loader2, Magnet, Palette, Plus, Shapes, Sparkles, Tags, X } from "lucide-react";
 import { COLOR_FAMILIES, type ColorFamilySlug } from "@/lib/catalog/colors";
 import { MOTIF_FAMILIES, type MotifFamilySlug } from "@/lib/catalog/motifs";
 import { productTypeOffersMagSafe } from "@/lib/catalog/devices";
-import type { BulkCatalogOptions, BulkCatalogState } from "./actions";
+import { createBrand, type BulkCatalogOptions, type BulkCatalogState } from "./actions";
+import { reclassifyBrandFromVision } from "./[id]/actions";
 
 /**
  * The classification controls from the single product page: MagSafe, the ring
  * holder, brand and character, collection membership, colors and motifs.
  */
 export function BulkCatalogEditor({
+  productId,
   productType,
   options,
   value,
   onChange,
+  onOptionsChange,
 }: {
+  productId: number;
   productType: string;
   options: BulkCatalogOptions;
   value: BulkCatalogState;
   onChange: (next: BulkCatalogState) => void;
+  onOptionsChange: (next: BulkCatalogOptions) => void;
 }) {
   const offersMagSafe = productTypeOffersMagSafe(productType);
   const characters = useMemo(
@@ -95,39 +100,16 @@ export function BulkCatalogEditor({
           </div>
         )}
 
-        <div className="grid gap-2 sm:grid-cols-2">
-          <label className="block text-xs font-semibold">
-            Brand
-            <select
-              value={value.brandId}
-              onChange={(event) => setBrand(event.target.value)}
-              className="mt-1 w-full rounded-xl border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm outline-none focus:border-[var(--primary)]"
-            >
-              <option value="">No brand</option>
-              {options.brands.map((brand) => (
-                <option key={brand.id} value={brand.id}>
-                  {brand.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="block text-xs font-semibold">
-            Character
-            <select
-              value={value.characterId}
-              onChange={(event) => patch({ characterId: event.target.value })}
-              disabled={!value.brandId || characters.length === 0}
-              className="mt-1 w-full rounded-xl border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm outline-none focus:border-[var(--primary)] disabled:opacity-50"
-            >
-              <option value="">Brand only</option>
-              {characters.map((character) => (
-                <option key={character.id} value={character.id}>
-                  {character.name}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
+        <BrandFields
+          productId={productId}
+          options={options}
+          value={value}
+          characters={characters}
+          onBrand={setBrand}
+          onCharacter={(characterId) => patch({ characterId })}
+          onAssign={(brandId, characterId) => patch({ brandId, characterId })}
+          onOptionsChange={onOptionsChange}
+        />
 
         <CollectionPicker
           options={options.collections}
@@ -157,6 +139,232 @@ export function BulkCatalogEditor({
           onToggle={(id) => toggleMotif(id as MotifFamilySlug)}
         />
       </div>
+    </div>
+  );
+}
+
+function BrandFields({
+  productId,
+  options,
+  value,
+  characters,
+  onBrand,
+  onCharacter,
+  onAssign,
+  onOptionsChange,
+}: {
+  productId: number;
+  options: BulkCatalogOptions;
+  value: BulkCatalogState;
+  characters: { id: string; name: string }[];
+  onBrand: (brandId: string) => void;
+  onCharacter: (characterId: string) => void;
+  onAssign: (brandId: string, characterId: string) => void;
+  onOptionsChange: (next: BulkCatalogOptions) => void;
+}) {
+  const [adding, setAdding] = useState<"brand" | "character" | null>(null);
+  const [name, setName] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [detecting, setDetecting] = useState(false);
+  const [note, setNote] = useState<{ ok: boolean; message: string } | null>(null);
+  const [suggestion, setSuggestion] = useState<{
+    brandId: string;
+    brandName: string;
+    characterId: string | null;
+    characterName: string | null;
+  } | null>(null);
+
+  async function addEntry(kind: "brand" | "character") {
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    setBusy(true);
+    setNote(null);
+    try {
+      const res = await createBrand({
+        name: trimmed,
+        aliases: "",
+        parentBrandId: kind === "character" ? value.brandId : null,
+      });
+      if (!res.ok) {
+        setNote({ ok: false, message: res.message });
+        return;
+      }
+      if (kind === "brand") {
+        const brands = [
+          ...options.brands,
+          { id: res.slug, name: trimmed, characters: [] },
+        ].sort((a, b) => a.name.localeCompare(b.name));
+        onOptionsChange({ ...options, brands });
+        onBrand(res.slug);
+      } else {
+        const brands = options.brands.map((brand) =>
+          brand.id === value.brandId
+            ? {
+                ...brand,
+                characters: [...brand.characters, { id: res.slug, name: trimmed }],
+              }
+            : brand,
+        );
+        onOptionsChange({ ...options, brands });
+        onCharacter(res.slug);
+      }
+      setName("");
+      setAdding(null);
+      setNote({
+        ok: true,
+        message: kind === "brand" ? `Added ${trimmed}.` : `Added ${trimmed} under this brand.`,
+      });
+    } catch (err) {
+      setNote({
+        ok: false,
+        message: err instanceof Error ? err.message : "Could not add that.",
+      });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function detect() {
+    setDetecting(true);
+    setSuggestion(null);
+    setNote(null);
+    try {
+      const res = await reclassifyBrandFromVision(productId);
+      setNote({ ok: res.ok, message: res.message });
+      if (res.suggestion) {
+        setSuggestion({
+          brandId: res.suggestion.brandId,
+          brandName: res.suggestion.brandName,
+          characterId: res.suggestion.characterId,
+          characterName: res.suggestion.characterName,
+        });
+      }
+    } catch (err) {
+      setNote({
+        ok: false,
+        message: err instanceof Error ? err.message : "Detection failed.",
+      });
+    } finally {
+      setDetecting(false);
+    }
+  }
+
+  return (
+    <div>
+      <div className="grid gap-2 sm:grid-cols-2">
+        <label className="block text-xs font-semibold">
+          Brand
+          <select
+            value={value.brandId}
+            onChange={(event) => onBrand(event.target.value)}
+            className="mt-1 w-full rounded-xl border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm outline-none focus:border-[var(--primary)]"
+          >
+            <option value="">No brand</option>
+            {options.brands.map((brand) => (
+              <option key={brand.id} value={brand.id}>
+                {brand.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="block text-xs font-semibold">
+          Character
+          <select
+            value={value.characterId}
+            onChange={(event) => onCharacter(event.target.value)}
+            disabled={!value.brandId || characters.length === 0}
+            className="mt-1 w-full rounded-xl border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm outline-none focus:border-[var(--primary)] disabled:opacity-50"
+          >
+            <option value="">Brand only</option>
+            {characters.map((character) => (
+              <option key={character.id} value={character.id}>
+                {character.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={() => void detect()}
+          disabled={detecting}
+          className="inline-flex items-center gap-1 rounded-full border border-[var(--border)] px-2.5 py-1 text-[11px] font-semibold hover:border-[var(--primary)] disabled:opacity-50"
+        >
+          {detecting ? (
+            <Loader2 className="h-3 w-3 animate-spin" />
+          ) : (
+            <Sparkles className="h-3 w-3" />
+          )}
+          Detect from photos
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setAdding(adding === "brand" ? null : "brand");
+            setName("");
+          }}
+          className="inline-flex items-center gap-1 rounded-full border border-[var(--border)] px-2.5 py-1 text-[11px] font-semibold hover:border-[var(--primary)]"
+        >
+          <Plus className="h-3 w-3" /> New brand
+        </button>
+        <button
+          type="button"
+          disabled={!value.brandId}
+          onClick={() => {
+            setAdding(adding === "character" ? null : "character");
+            setName("");
+          }}
+          className="inline-flex items-center gap-1 rounded-full border border-[var(--border)] px-2.5 py-1 text-[11px] font-semibold hover:border-[var(--primary)] disabled:opacity-40"
+        >
+          <Plus className="h-3 w-3" /> New character
+        </button>
+      </div>
+      {adding && (
+        <div className="mt-2 flex gap-2">
+          <input
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            placeholder={adding === "brand" ? "Brand name" : "Character name"}
+            className="min-w-0 flex-1 rounded-xl border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm outline-none focus:border-[var(--primary)]"
+          />
+          <button
+            type="button"
+            disabled={busy || !name.trim()}
+            onClick={() => void addEntry(adding)}
+            className="rounded-full bg-[var(--primary)] px-3 text-xs font-bold text-white disabled:opacity-40"
+          >
+            {busy ? "Adding…" : "Add"}
+          </button>
+        </div>
+      )}
+      {suggestion && (
+        <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px]">
+          <span className="font-semibold text-[var(--foreground)]/70">
+            {suggestion.brandName}
+            {suggestion.characterName ? ` · ${suggestion.characterName}` : ""}
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              onAssign(suggestion.brandId, suggestion.characterId ?? "");
+              setSuggestion(null);
+            }}
+            className="font-semibold text-[var(--primary)] hover:underline"
+          >
+            Use this
+          </button>
+        </div>
+      )}
+      {note && (
+        <p
+          className={`mt-2 text-[11px] font-semibold ${
+            note.ok ? "text-green-600" : "text-red-500"
+          }`}
+        >
+          {note.message}
+        </p>
+      )}
     </div>
   );
 }
