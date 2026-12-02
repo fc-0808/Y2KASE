@@ -1578,6 +1578,8 @@ export type BulkEditProduct = {
   /** Generated preview, when one has been saved. */
   proposedThumbnailUrl: string | null;
   proposedThumbnailStatus: string | null;
+  proposalPreviousCount: number;
+  proposalNextCount: number;
 };
 
 /** Brands and collections the bulk editor can assign. Loaded once per open. */
@@ -1704,6 +1706,8 @@ export async function getBulkEditProducts(ids: number[]): Promise<{
         productId: thumbnailProposals.productId,
         status: thumbnailProposals.status,
         proposalUrl: thumbnailProposals.proposalUrl,
+        previousProposalUrls: thumbnailProposals.previousProposalUrls,
+        nextProposalUrls: thumbnailProposals.nextProposalUrls,
       })
       .from(thumbnailProposals)
       .where(inArray(thumbnailProposals.productId, wanted)),
@@ -1760,9 +1764,15 @@ export async function getBulkEditProducts(ids: number[]): Promise<{
       currentThumbnailUrl: p.images[0]?.url ?? null,
       proposedThumbnailUrl: proposalById.get(p.id)?.proposalUrl ?? null,
       proposedThumbnailStatus: proposalById.get(p.id)?.status ?? null,
+      proposalPreviousCount: urlCount(proposalById.get(p.id)?.previousProposalUrls),
+      proposalNextCount: urlCount(proposalById.get(p.id)?.nextProposalUrls),
     };
     }),
   };
+}
+
+function urlCount(value: unknown): number {
+  return Array.isArray(value) ? value.length : 0;
 }
 
 function sameMembers(left: readonly string[], right: readonly string[]): boolean {

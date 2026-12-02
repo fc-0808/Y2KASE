@@ -16,11 +16,17 @@ import {
   ArrowDownAZ,
   Play,
   ExternalLink,
+  Eraser,
   Eye,
   EyeOff,
+  Flag,
   Images,
   Magnet,
+  Redo2,
+  SkipForward,
+  Wand2,
   Undo2,
+  Upload,
   Users,
   SquarePen,
   TriangleAlert,
@@ -87,6 +93,27 @@ import {
 } from "@/lib/catalog/custom-styles";
 import { detectProductImageStyles } from "./[id]/actions";
 import { ImageCropStudio } from "./ImageCropStudio";
+import { ThumbnailCropModal } from "./thumbnails/ThumbnailCropModal";
+import {
+  actionsForThumbnailPhase,
+  primaryThumbnailAction,
+  thumbnailActionBlock,
+  thumbnailCanReapprove,
+  thumbnailStudioPhase,
+  type ThumbnailProposalView,
+  type ThumbnailStudioAction,
+} from "@/lib/admin/thumbnail-studio";
+import {
+  adjustThumbnailCrop,
+  aiCleanupThumbnail,
+  aiRemoveThumbnailArtifact,
+  approveThumbnailProposal,
+  decideThumbnailProposal,
+  generateThumbnailProposal,
+  redoThumbnail,
+  removeThumbnailBackground,
+  restorePreviousThumbnail,
+} from "./actions";
 
 type Mode = "all" | "each";
 
@@ -606,6 +633,9 @@ function IndividualWorkspace({
   const [saveError, setSaveError] = useState<string | null>(null);
   const [checked, setChecked] = useState<Set<number>>(new Set());
   const [undoCount, setUndoCount] = useState(0);
+  const [viewer, setViewer] = useState<{ url: string; title: string } | null>(
+    null,
+  );
   const savingRef = useRef(false);
   const saveQueued = useRef(false);
   const inflightSave = useRef<Promise<void> | null>(null);
@@ -945,6 +975,58 @@ function IndividualWorkspace({
     return () => window.clearTimeout(timer);
   }, [loading, drafts, baseline, order]);
 
+  function openThumbnail(url: string, title: string) {
+    setViewer({ url, title });
+  }
+
+  async function refreshThumbnail(productId: number) {
+    const result = await getBulkEditProducts([productId]);
+    const next = result.products[0];
+    if (!next) return;
+    setMeta((prev) => ({ ...prev, [productId]: next }));
+    const fresh = draftFromProduct(next);
+    setDrafts((prev) => {
+      const current = prev[productId];
+      if (!current) return prev;
+      const tags = new Map(
+        current.media.flatMap((item) =>
+          item.kind === "image" ? [[item.id, item.styleTags] as const] : [],
+        ),
+      );
+      const media = sortMediaByStyle(
+        fresh.media.map((item) =>
+          item.kind === "image" && tags.has(item.id)
+            ? { ...item, styleTags: tags.get(item.id) ?? item.styleTags }
+            : item,
+        ),
+      );
+      return { ...prev, [productId]: { ...current, media, videoUrl: fresh.videoUrl } };
+    });
+    setBaseline((prev) => {
+      const raw = prev[productId];
+      if (!raw) return prev;
+      try {
+        const parsed = JSON.parse(raw) as { media?: MediaItem[] };
+        const current = draftsRef.current[productId];
+        const tags = new Map(
+          (current?.media ?? []).flatMap((item) =>
+            item.kind === "image" ? [[item.id, item.styleTags] as const] : [],
+          ),
+        );
+        parsed.media = sortMediaByStyle(
+          fresh.media.map((item) =>
+            item.kind === "image" && tags.has(item.id)
+              ? { ...item, styleTags: tags.get(item.id) ?? item.styleTags }
+              : item,
+          ),
+        );
+        return { ...prev, [productId]: JSON.stringify(parsed) };
+      } catch {
+        return prev;
+      }
+    });
+  }
+
   function closeEditor() {
     void (async () => {
       await persistDirty();
@@ -1067,9 +1149,17 @@ function IndividualWorkspace({
                       onChange={() => toggleChecked(id)}
                     />
                   </label>
-                  <button
+                  <div
+                    role="button"
+                    tabIndex={0}
                     onClick={() => selectProduct(id)}
-                    className={`flex min-w-0 flex-1 items-start gap-2.5 py-2.5 pr-3 text-left transition ${
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter" || event.key === " ") {
+                        event.preventDefault();
+                        selectProduct(id);
+                      }
+                    }}
+                    className={`flex min-w-0 flex-1 cursor-pointer items-start gap-2.5 py-2.5 pr-3 text-left transition ${
                       isActive
                         ? "bg-[var(--primary)]/8"
                         : "hover:bg-[var(--muted)]/50"
@@ -1080,6 +1170,7 @@ function IndividualWorkspace({
                       proposed={p.proposedThumbnailUrl}
                       proposedStatus={p.proposedThumbnailStatus}
                       size="sm"
+                      onEnlarge={openThumbnail}
                     />
                     <div className="min-w-0 flex-1">
                       <p className="line-clamp-2 text-sm font-semibold leading-snug">
@@ -1111,7 +1202,7 @@ function IndividualWorkspace({
                         className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-[var(--accent)]"
                       />
                     )}
-                  </button>
+                  </div>
                 </li>
               );
             })}
@@ -1129,6 +1220,7 @@ function IndividualWorkspace({
                     proposed={activeMeta.proposedThumbnailUrl}
                     proposedStatus={activeMeta.proposedThumbnailStatus}
                     size="md"
+                    onEnlarge={openThumbnail}
                   />
                   <div className="min-w-0">
                     <h3 className="line-clamp-2 text-base font-black leading-snug">
@@ -1161,6 +1253,11 @@ function IndividualWorkspace({
                   View <ExternalLink className="h-3 w-3" />
                 </Link>
               </div>
+
+              <BulkThumbnailTools
+                product={activeMeta}
+                onChanged={() => refreshThumbnail(activeMeta.id)}
+              />
 
               {activeMeta.mediaWarning && (
                 <div className="flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2.5 text-xs font-medium text-amber-800">
@@ -1464,6 +1561,13 @@ function IndividualWorkspace({
           </>
         }
       />
+      {viewer && (
+        <ThumbnailLightbox
+          url={viewer.url}
+          title={viewer.title}
+          onClose={() => setViewer(null)}
+        />
+      )}
     </>
   );
 }
@@ -2211,30 +2315,71 @@ function ThumbnailPair({
   proposed,
   proposedStatus,
   size,
+  onEnlarge,
 }: {
   current: string | null;
   proposed: string | null;
   proposedStatus: string | null;
   size: "sm" | "md";
+  onEnlarge: (url: string, title: string) => void;
 }) {
   const showProposed = Boolean(proposed && proposed !== current);
   return (
     <div className="flex shrink-0 gap-1.5">
-      <figure className="flex flex-col items-center gap-1">
-        <ProductThumb url={current} size={size} />
-        <figcaption className="text-[9px] font-bold uppercase tracking-wide text-[var(--foreground)]/45">
-          Current
-        </figcaption>
-      </figure>
+      <ThumbFigure
+        url={current}
+        label="Current"
+        size={size}
+        onEnlarge={onEnlarge}
+      />
       {showProposed && (
-        <figure className="flex flex-col items-center gap-1">
-          <ProductThumb url={proposed} size={size} proposed />
-          <figcaption className="text-[9px] font-bold uppercase tracking-wide text-amber-700">
-            {proposedThumbLabel(proposedStatus)}
-          </figcaption>
-        </figure>
+        <ThumbFigure
+          url={proposed}
+          label={proposedThumbLabel(proposedStatus)}
+          size={size}
+          proposed
+          onEnlarge={onEnlarge}
+        />
       )}
     </div>
+  );
+}
+
+function ThumbFigure({
+  url,
+  label,
+  size,
+  proposed = false,
+  onEnlarge,
+}: {
+  url: string | null;
+  label: string;
+  size: "sm" | "md";
+  proposed?: boolean;
+  onEnlarge: (url: string, title: string) => void;
+}) {
+  return (
+    <figure className="flex flex-col items-center gap-1">
+      {url ? (
+        <button
+          type="button"
+          title={`Enlarge ${label.toLowerCase()} thumbnail`}
+          onClick={() => onEnlarge(url, `${label} thumbnail`)}
+          className="rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
+        >
+          <ProductThumb url={url} size={size} proposed={proposed} />
+        </button>
+      ) : (
+        <ProductThumb url={null} size={size} />
+      )}
+      <figcaption
+        className={`text-[9px] font-bold uppercase tracking-wide ${
+          proposed ? "text-amber-700" : "text-[var(--foreground)]/45"
+        }`}
+      >
+        {label}
+      </figcaption>
+    </figure>
   );
 }
 
@@ -2347,6 +2492,321 @@ function FeaturePills({
         </span>
       )}
     </p>
+  );
+}
+
+const THUMB_UPLOAD_MAX_BYTES = 15 * 1024 * 1024;
+
+const THUMB_ACTION_LABEL: Record<ThumbnailStudioAction, string> = {
+  generate: "Generate",
+  approve: "Approve",
+  regenerate: "Regenerate",
+  restorePrevious: "Previous",
+  redo: "Redo",
+  removeBackground: "Remove BG",
+  removeTag: "Remove Tag",
+  adjust: "Adjust",
+  flag: "Flag",
+  skip: "Skip",
+  upload: "Upload",
+};
+
+function BulkThumbnailTools({
+  product,
+  onChanged,
+}: {
+  product: BulkEditProduct;
+  onChanged: () => Promise<void>;
+}) {
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [active, setActive] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
+  const [cropping, setCropping] = useState(false);
+  const proposal: ThumbnailProposalView | null = product.proposedThumbnailStatus
+    ? {
+        status: product.proposedThumbnailStatus,
+        proposalUrl: product.proposedThumbnailUrl,
+        previousCount: product.proposalPreviousCount,
+        nextCount: product.proposalNextCount,
+        score: null,
+        category: null,
+        reason: null,
+      }
+    : null;
+  const phase = thumbnailStudioPhase(proposal);
+  const currentUrl = product.currentThumbnailUrl;
+  const proposalUrl = product.proposedThumbnailUrl;
+  const canReapprove = thumbnailCanReapprove(phase, currentUrl, proposalUrl);
+  const actions = canReapprove
+    ? (["approve", ...actionsForThumbnailPhase(phase)] as ThumbnailStudioAction[])
+    : actionsForThumbnailPhase(phase);
+  const primary = canReapprove ? "approve" : primaryThumbnailAction(phase);
+  const history = {
+    previous: product.proposalPreviousCount,
+    next: product.proposalNextCount,
+  };
+
+  async function run(
+    label: string,
+    fn: () => Promise<{ ok: boolean; message: string }>,
+  ) {
+    setBusy(true);
+    setActive(label);
+    setFailed(null);
+    setMessage(null);
+    try {
+      const res = await fn();
+      if (!res.ok) {
+        setFailed(res.message || `${label} failed.`);
+        return;
+      }
+      setMessage(res.message.trim() || `${label} complete.`);
+      await onChanged();
+    } catch (err) {
+      setFailed(err instanceof Error ? err.message : `${label} failed.`);
+    } finally {
+      setBusy(false);
+      setActive(null);
+    }
+  }
+
+  function perform(action: ThumbnailStudioAction) {
+    if (thumbnailActionBlock(action, currentUrl, proposalUrl, history)) return;
+    const label =
+      action === "regenerate" && phase === "flagged"
+        ? "Remove hand"
+        : THUMB_ACTION_LABEL[action];
+    switch (action) {
+      case "generate":
+        void run(label, () => generateThumbnailProposal(product.id));
+        return;
+      case "approve":
+        void run(label, () => approveThumbnailProposal(product.id, false));
+        return;
+      case "regenerate":
+        void run(label, () => aiCleanupThumbnail(product.id));
+        return;
+      case "restorePrevious":
+        void run(label, () => restorePreviousThumbnail(product.id));
+        return;
+      case "redo":
+        void run(label, () => redoThumbnail(product.id));
+        return;
+      case "removeBackground":
+        void run(label, () => removeThumbnailBackground(product.id));
+        return;
+      case "removeTag":
+        void run(label, () => aiRemoveThumbnailArtifact(product.id));
+        return;
+      case "adjust":
+        if (proposalUrl) setCropping(true);
+        return;
+      case "flag":
+        void run(label, () => decideThumbnailProposal(product.id, "flagged"));
+        return;
+      case "skip":
+        void run(label, () => decideThumbnailProposal(product.id, "skipped"));
+        return;
+      case "upload":
+        fileRef.current?.click();
+        return;
+    }
+  }
+
+  function upload(file: File) {
+    if (!file.type.startsWith("image/")) {
+      setFailed("Please choose an image file.");
+      return;
+    }
+    if (file.size > THUMB_UPLOAD_MAX_BYTES) {
+      setFailed("Image is too large (max 15 MB).");
+      return;
+    }
+    setBusy(true);
+    setActive("Upload");
+    setFailed(null);
+    setMessage(null);
+    void (async () => {
+      try {
+        const body = new FormData();
+        body.append("productId", String(product.id));
+        body.append("file", file);
+        const res = await fetch("/api/admin/thumbnails/upload", {
+          method: "POST",
+          body,
+        });
+        const json = (await res.json().catch(() => null)) as {
+          ok: boolean;
+          message: string;
+        } | null;
+        if (!json?.ok) {
+          setFailed(json?.message || "Upload failed.");
+          return;
+        }
+        setMessage(json.message || "Upload complete.");
+        await onChanged();
+      } catch {
+        setFailed("Upload failed.");
+      } finally {
+        setBusy(false);
+        setActive(null);
+      }
+    })();
+  }
+
+  return (
+    <div className="rounded-2xl border border-[var(--border)] p-3">
+      <p className="text-sm font-bold">Thumbnails</p>
+      <p className="mt-0.5 text-xs text-[var(--foreground)]/55">
+        Click a thumbnail to enlarge it. Approve makes the generated image the
+        current listing thumbnail.
+      </p>
+      <div className="mt-2.5 flex flex-wrap gap-1.5">
+        {actions.map((action) => {
+          const label =
+            action === "regenerate" && phase === "flagged"
+              ? "Remove hand"
+              : THUMB_ACTION_LABEL[action];
+          const block = thumbnailActionBlock(
+            action,
+            currentUrl,
+            proposalUrl,
+            history,
+          );
+          const filled = action === primary;
+          return (
+            <button
+              key={action}
+              type="button"
+              disabled={busy || Boolean(block)}
+              title={block ?? label}
+              onClick={() => perform(action)}
+              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold disabled:cursor-not-allowed disabled:opacity-40 ${
+                filled
+                  ? "bg-[var(--primary)] text-white"
+                  : "border border-[var(--border)] hover:border-[var(--primary)]"
+              }`}
+            >
+              {active === label ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <ThumbActionIcon action={action} />
+              )}
+              {label}
+            </button>
+          );
+        })}
+      </div>
+      {failed && (
+        <p className="mt-2 text-xs font-semibold text-red-600">{failed}</p>
+      )}
+      {message && (
+        <p className="mt-2 text-xs font-semibold text-green-700">{message}</p>
+      )}
+      <input
+        ref={fileRef}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          if (file) upload(file);
+          event.currentTarget.value = "";
+        }}
+      />
+      {cropping && proposalUrl && (
+        <ThumbnailCropModal
+          url={proposalUrl}
+          title={product.title}
+          busy={busy}
+          onCancel={() => setCropping(false)}
+          onApply={(rect) => {
+            setCropping(false);
+            void run("Adjust", () => adjustThumbnailCrop(product.id, rect));
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function ThumbActionIcon({ action }: { action: ThumbnailStudioAction }) {
+  const className = "h-3.5 w-3.5";
+  switch (action) {
+    case "generate":
+    case "removeTag":
+      return <Sparkles className={className} />;
+    case "approve":
+      return <Check className={className} />;
+    case "regenerate":
+      return <Wand2 className={className} />;
+    case "restorePrevious":
+      return <Undo2 className={className} />;
+    case "redo":
+      return <Redo2 className={className} />;
+    case "removeBackground":
+      return <Eraser className={className} />;
+    case "adjust":
+      return <Crop className={className} />;
+    case "flag":
+      return <Flag className={className} />;
+    case "skip":
+      return <SkipForward className={className} />;
+    case "upload":
+      return <Upload className={className} />;
+  }
+}
+
+function ThumbnailLightbox({
+  url,
+  title,
+  onClose,
+}: {
+  url: string;
+  title: string;
+  onClose: () => void;
+}) {
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") onClose();
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  return (
+    <div
+      className="fixed inset-0 z-[100] grid place-items-center bg-black/70 p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label={title}
+      onClick={onClose}
+    >
+      <div
+        className="flex max-h-[92vh] max-w-[min(92vw,48rem)] flex-col gap-3"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <div className="flex items-center justify-between gap-3 text-white">
+          <p className="line-clamp-1 text-sm font-bold">{title}</p>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-full p-1.5 hover:bg-white/10"
+            title="Close"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={url}
+          alt={title}
+          className="max-h-[78vh] w-auto max-w-full rounded-xl bg-white object-contain"
+        />
+      </div>
+    </div>
   );
 }
 
