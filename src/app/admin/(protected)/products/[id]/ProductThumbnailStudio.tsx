@@ -26,6 +26,7 @@ import {
   isNormalizedListingThumbnail,
   primaryThumbnailAction,
   thumbnailActionBlock,
+  thumbnailCanReapprove,
   thumbnailStudioPhase,
   thumbnailStudioShowsProposal,
   type ThumbnailProposalView,
@@ -238,14 +239,20 @@ export function ProductThumbnailStudio({
     currentUrl,
     proposalUrl,
   );
+  const canReapprove = thumbnailCanReapprove(phase, currentUrl, proposalUrl);
   const normalized = isNormalizedListingThumbnail(currentFilename);
   const locked = busy || transitionPending;
+  const shownActions = canReapprove
+    ? (["approve", ...actions] as ThumbnailStudioAction[])
+    : actions;
+  const primaryAction = canReapprove ? "approve" : primary;
 
-  const lead = actions.filter(
+  const lead = shownActions.filter(
     (action) =>
-      action === primary || (phase === "review" && action === "regenerate"),
+      action === primaryAction ||
+      ((phase === "review" || canReapprove) && action === "regenerate"),
   );
-  const rest = actions.filter((action) => !lead.includes(action));
+  const rest = shownActions.filter((action) => !lead.includes(action));
 
   function flash(result: ActionResult) {
     setToast(result);
@@ -352,9 +359,20 @@ export function ProductThumbnailStudio({
     }
   }
 
-  const listingLabel = phase === "live" && !showsProposal ? "Live" : "Listing";
-  const proposalLabel =
-    phase === "flagged" ? "Flagged" : phase === "live" ? "Approved" : "Proposed";
+  const proposalHeading =
+    phase === "flagged"
+      ? "Flagged thumbnail"
+      : canReapprove
+        ? "Generated thumbnail"
+        : "New thumbnail";
+  const proposalCaption =
+    phase === "flagged"
+      ? "Held back. This is not the listing image."
+      : canReapprove
+        ? "Not what shoppers see. Approve to make this the current thumbnail."
+        : "Not live yet. Approve to replace the image on the left.";
+  const proposalBadge =
+    phase === "flagged" ? "Flagged" : canReapprove ? "Not live" : "Needs approval";
 
   return (
     <section
@@ -382,7 +400,9 @@ export function ProductThumbnailStudio({
             )}
           </div>
           <p className="mt-1 max-w-xl text-sm text-[var(--foreground)]/60">
-            {PHASE_COPY[phase]}
+            {canReapprove
+              ? "The image on the left is the current thumbnail. The image on the right is a generated thumbnail that is not live. Approve to make shoppers see the one on the right."
+              : PHASE_COPY[phase]}
           </p>
         </div>
         <Link
@@ -398,40 +418,46 @@ export function ProductThumbnailStudio({
       >
         <div>
           <PreviewFrame
-            label={listingLabel}
+            heading="Current thumbnail"
+            caption={
+              currentUrl
+                ? "This is the listing image."
+                : "No thumbnail yet."
+            }
+            label={currentUrl ? "Current" : "Empty"}
             url={currentUrl}
-            alt={`${title} listing thumbnail`}
+            alt={`${title} current thumbnail`}
             fit={
               normalized || phase === "live" ? "contain" : "cover"
             }
-            badge={normalized ? "Normalized" : null}
             onOpen={
               currentUrl
                 ? () =>
                     setViewer({
                       url: currentUrl,
-                      title: `${title} — listing thumbnail`,
+                      title: `${title} — current thumbnail`,
                     })
                 : undefined
             }
           />
           <p className="mt-1.5 truncate text-[11px] font-medium text-[var(--foreground)]/45">
             {currentFilename ?? "No filename"}
-            {normalized ? " · first in the gallery" : ""}
           </p>
         </div>
         {showsProposal && proposalUrl && (
           <div>
             <PreviewFrame
-              label={proposalLabel}
+              heading={proposalHeading}
+              caption={proposalCaption}
+              label={proposalBadge}
               url={proposalUrl}
-              alt={`${title} proposed thumbnail`}
+              alt={`${title} generated thumbnail`}
               fit="contain"
               highlight
               onOpen={() =>
                 setViewer({
                   url: proposalUrl,
-                  title: `${title} — ${proposalLabel.toLowerCase()} thumbnail`,
+                  title: `${title} — generated thumbnail`,
                 })
               }
             />
@@ -497,7 +523,7 @@ export function ProductThumbnailStudio({
               key={action}
               action={action}
               phase={phase}
-              primary={action === primary}
+              primary={action === primaryAction}
               draft={draft}
               publishDrafts={publishDrafts}
               locked={locked}
@@ -671,24 +697,30 @@ function StudioButton({
 }
 
 function PreviewFrame({
+  heading,
+  caption,
   label,
   url,
   alt,
   fit,
   highlight,
-  badge,
   onOpen,
 }: {
+  heading: string;
+  caption: string;
   label: string;
   url: string | null;
   alt: string;
   fit: "cover" | "contain";
   highlight?: boolean;
-  badge?: string | null;
   onOpen?: () => void;
 }) {
   const frame = (
     <>
+      <div className="mb-2">
+        <p className="text-sm font-bold">{heading}</p>
+        <p className="text-xs text-[var(--foreground)]/60">{caption}</p>
+      </div>
       <div className="relative h-64 w-full bg-[var(--product-surface)] sm:h-80">
         {url ? (
           <Image
@@ -704,17 +736,14 @@ function PreviewFrame({
           </div>
         )}
         <span
-          className={`absolute left-2 top-2 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white ${
-            highlight ? "bg-[var(--primary)]" : "bg-black/55"
+          className={`absolute left-2 top-2 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
+            highlight
+              ? "bg-amber-100 text-amber-800"
+              : "bg-green-100 text-green-800"
           }`}
         >
           {label}
         </span>
-        {badge && (
-          <span className="absolute right-2 top-2 rounded-full bg-white/90 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[var(--foreground)]/70">
-            {badge}
-          </span>
-        )}
         {url && (
           <span className="pointer-events-none absolute bottom-2 right-2 grid h-7 w-7 place-items-center rounded-full bg-black/50 text-white opacity-0 transition group-hover:opacity-100 group-focus-visible:opacity-100">
             <ZoomIn className="h-3.5 w-3.5" />

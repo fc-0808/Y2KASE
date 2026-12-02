@@ -158,6 +158,18 @@ export function primaryThumbnailAction(
  * An approved file is copied into gallery position 0, so a second pane only
  * helps once the listing image has moved.
  */
+/**
+ * The proposal was approved, then the gallery hero changed, so shoppers are
+ * not seeing it. Approve can put that same preview back in front.
+ */
+export function thumbnailCanReapprove(
+  phase: ThumbnailStudioPhase,
+  currentUrl: string | null,
+  proposalUrl: string | null,
+): boolean {
+  return phase === "live" && Boolean(proposalUrl) && proposalUrl !== currentUrl;
+}
+
 export function thumbnailStudioShowsProposal(
   phase: ThumbnailStudioPhase,
   currentUrl: string | null,

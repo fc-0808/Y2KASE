@@ -12,6 +12,7 @@ import {
   isNormalizedListingThumbnail,
   primaryThumbnailAction,
   thumbnailActionBlock,
+  thumbnailCanReapprove,
   thumbnailStudioPhase,
   thumbnailStudioShowsProposal,
   type ThumbnailProposalView,
@@ -118,6 +119,12 @@ assert.equal(
   true,
 );
 assert.equal(thumbnailStudioShowsProposal("pending", preview, null), false);
+assert.equal(thumbnailCanReapprove("live", preview, preview), false);
+assert.equal(
+  thumbnailCanReapprove("live", "https://example.com/other.webp", preview),
+  true,
+);
+assert.equal(thumbnailCanReapprove("review", "https://example.com/other.webp", preview), false);
 assert.equal(thumbnailStudioShowsProposal("skipped", preview, null), false);
 
 assert.equal(thumbnailActionBlock("generate", null, null), "This product has no photos to generate from.");

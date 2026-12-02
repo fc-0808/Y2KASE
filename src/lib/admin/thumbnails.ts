@@ -83,7 +83,8 @@ export async function approveProposal(
   if (!prop) {
     return { ok: false, message: "No proposal for this product.", published: false };
   }
-  if (prop.status !== "proposed" || !prop.proposalUrl) {
+  const reapply = prop.status === "approved";
+  if ((prop.status !== "proposed" && !reapply) || !prop.proposalUrl) {
     return {
       ok: false,
       message: "No pending proposal to approve.",
@@ -96,20 +97,35 @@ export async function approveProposal(
     columns: { title: true, status: true },
     with: {
       images: {
-        columns: { id: true, altText: true, url: true, sourceFilename: true },
+        columns: {
+          id: true,
+          altText: true,
+          url: true,
+          sourceFilename: true,
+          position: true,
+        },
       },
     },
   });
+  const images = product?.images ?? [];
+  const hero = images.find((image) => image.position === 0);
+  if (reapply && hero?.url === prop.proposalUrl) {
+    return {
+      ok: true,
+      message: "This is already the listing thumbnail.",
+      published: false,
+    };
+  }
+
   const altText =
-    product?.images.find((i) => i.id === prop.sourceImageId)?.altText ??
+    images.find((i) => i.id === prop.sourceImageId)?.altText ??
     product?.title ??
     null;
 
-  // Idempotent re-approval: drop any previously-approved normalized thumbnail
-  // (and its R2 object) so a re-approval REPLACES it instead of stacking.
-  const priors = (product?.images ?? []).filter(
-    (i) => i.sourceFilename === NORMALIZED_SOURCE,
-  );
+  // Drop an older normalized thumbnail so approval replaces it. Keep the file
+  // when it is the preview we are about to put in front — deleting that object
+  // would leave the new hero pointing at a missing image.
+  const priors = images.filter((i) => i.sourceFilename === NORMALIZED_SOURCE);
   if (priors.length) {
     await db
       .delete(productImages)
@@ -117,6 +133,7 @@ export async function approveProposal(
     const bucket = process.env.R2_BUCKET_NAME;
     if (bucket) {
       const keys = priors
+        .filter((image) => image.url !== prop.proposalUrl)
         .map((p) => r2KeyFromUrl(p.url))
         .filter((k): k is string => Boolean(k));
       if (keys.length) {
