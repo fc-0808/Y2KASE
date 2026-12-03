@@ -17,14 +17,17 @@ import {
   saveProductVariations,
   type SaveVariationsResult,
 } from "@/lib/admin/product-variations";
-import { classifyCharacterBrand, visionBrandIsAuthoritative } from "@/lib/ai";
+import {
+  classifyCharacterBrand,
+  classifyVisibleCharacter,
+  visionBrandIsAuthoritative,
+} from "@/lib/ai";
 import {
   brandTerms,
   characterTerms,
   classifyBrandContext,
   resolveBrandAssignment,
   OPERATOR_EVIDENCE_PREFIX,
-  type BrandClassification,
   type BrandConfidence,
 } from "@/lib/catalog/brands";
 import { applyBrandAssignment } from "@/lib/catalog/brand-assignment";
@@ -591,19 +594,52 @@ export async function proposeListingFromPhotos(
     ...product.images.map((image) => image.sourceFilename),
   ]);
   const diagnostics: string[] = [];
-  const fromVision = await classifyCharacterBrand(
+  const seen = await classifyVisibleCharacter(
     product.images.map((image) => image.url),
     (msg) => diagnostics.push(msg),
   );
   const visionFailed = diagnostics.some((msg) => msg.includes("failed"));
-  const useVision =
-    visionBrandIsAuthoritative(fromVision) || fromText.brandId == null;
-  const winner = preferCharacter(useVision ? fromVision : fromText, [
-    fromText,
-    fromVision,
-  ]);
-  const name = winner.character ?? winner.brand;
-  if (!winner.brandId || !name) {
+  const named = seen.character
+    ? resolveBrandAssignment(null, seen.character)
+    : null;
+  const seenBrand = seen.brand ? resolveBrandAssignment(seen.brand, null) : null;
+
+  let brandId: string | null = null;
+  let brandName: string | null = null;
+  let characterId: string | null = null;
+  let characterName: string | null = null;
+  let confidence: BrandConfidence = "none";
+
+  if (named?.ok && named.character) {
+    brandId = named.brand.id;
+    brandName = named.brand.brand;
+    characterId = named.character.id;
+    characterName = named.character.name;
+    confidence = seen.confidence === "none" ? "medium" : seen.confidence;
+  } else {
+    const brand = seenBrand?.ok
+      ? seenBrand.brand
+      : fromText.brandId && fromText.brand
+        ? { id: fromText.brandId, brand: fromText.brand }
+        : null;
+    const textNamesCharacter =
+      Boolean(fromText.characterId && fromText.character) &&
+      (!brand || fromText.brandId === brand.id);
+    if (textNamesCharacter) {
+      brandId = fromText.brandId;
+      brandName = fromText.brand;
+      characterId = fromText.characterId;
+      characterName = fromText.character;
+      confidence = fromText.confidence;
+    } else if (brand) {
+      brandId = brand.id;
+      brandName = brand.brand;
+      characterName = characterNameFromPhoto(seen.character, brand.brand);
+      confidence = seenBrand?.ok ? seen.confidence : fromText.confidence;
+    }
+  }
+
+  if (!brandId || !brandName) {
     return {
       ok: !visionFailed,
       message: visionFailed
@@ -613,34 +649,96 @@ export async function proposeListingFromPhotos(
     };
   }
 
-  const drafted = await proposeListingEnrichment(productId, name);
-  const who = winner.character
-    ? `${winner.brand} · ${winner.character}`
-    : winner.brand;
+  const label = characterName ?? brandName;
+  const drafted = await proposeListingEnrichment(productId, label, {
+    brandId,
+    brandName,
+    characterId,
+    characterName,
+  });
+  const who = characterName ? `${brandName} · ${characterName}` : brandName;
+  const onlyBrand = characterName
+    ? ""
+    : " No specific character was visible.";
   return {
     ...drafted,
-    confidence: winner.confidence,
+    confidence,
     message: drafted.ok
-      ? `Photos read as ${who} (${winner.confidence} confidence). ${drafted.message}`
+      ? `Photos read as ${who} (${confidence} confidence).${onlyBrand} ${drafted.message}`
       : drafted.message,
   };
 }
 
-function preferCharacter(
-  primary: BrandClassification,
-  extras: BrandClassification[],
-): BrandClassification {
-  if (primary.characterId || !primary.brandId) return primary;
-  const match = extras.find(
-    (extra) => extra.characterId && extra.brandId === primary.brandId,
-  );
-  if (!match?.characterId) return primary;
-  return {
-    ...primary,
-    character: match.character,
-    characterId: match.characterId,
-    evidence: [...primary.evidence, ...match.evidence].slice(0, 6),
-  };
+/** A photo name worth filing. A colour or a species is not a character. */
+function characterNameFromPhoto(
+  raw: string | null,
+  brand: string,
+): string | null {
+  if (!raw) return null;
+  const generic = new Set([
+    "animal",
+    "animals",
+    "baby",
+    "bear",
+    "bird",
+    "black",
+    "blue",
+    "bow",
+    "boy",
+    "bunny",
+    "cartoon",
+    "case",
+    "cat",
+    "character",
+    "clear",
+    "cloud",
+    "dog",
+    "duck",
+    "floral",
+    "flower",
+    "fox",
+    "frog",
+    "fruit",
+    "girl",
+    "gold",
+    "gray",
+    "green",
+    "grey",
+    "grip",
+    "heart",
+    "kitten",
+    "lion",
+    "mouse",
+    "orange",
+    "panda",
+    "phone",
+    "pig",
+    "pink",
+    "princess",
+    "prince",
+    "puppy",
+    "purple",
+    "rabbit",
+    "red",
+    "ring",
+    "star",
+    "tiger",
+    "unicorn",
+    "white",
+    "yellow",
+  ]);
+  let name = raw
+    .replace(/\([^)]*\)/g, " ")
+    .replace(new RegExp(`^${brand.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s+`, "i"), "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!name || name.toLowerCase() === brand.toLowerCase()) return null;
+  if (!/^[A-Za-z][A-Za-z .'-]{0,48}$/.test(name)) return null;
+  const words = name.toLowerCase().split(/\s+/);
+  if (words.every((word) => generic.has(word) || word === "the" || word === "and")) {
+    return null;
+  }
+  return presentName(name);
 }
 
 /**
@@ -1051,6 +1149,12 @@ export type EnrichmentProposalResult = {
 export async function proposeListingEnrichment(
   productId: number,
   hint: string,
+  identity?: {
+    brandId: string;
+    brandName: string;
+    characterId: string | null;
+    characterName: string | null;
+  } | null,
 ): Promise<EnrichmentProposalResult> {
   const session = await requireAdmin(await headers());
   if (!session) {
@@ -1062,7 +1166,14 @@ export async function proposeListingEnrichment(
   }
 
   await ensureBrandRegistry();
-  const found = classifyBrandContext([name]);
+  const found = identity?.brandId
+    ? {
+        brand: identity.brandName,
+        character: identity.characterName,
+        brandId: identity.brandId,
+        characterId: identity.characterId,
+      }
+    : classifyBrandContext([name]);
   const state = await loadProductTitleState(productId);
   const product = await db.query.products.findFirst({
     where: eq(products.id, productId),
@@ -1073,7 +1184,10 @@ export async function proposeListingEnrichment(
   }
 
   const known = Boolean(found.brandId && found.brand);
-  const ip = known ? (found.character ?? found.brand!) : name;
+  const ip =
+    identity?.characterName?.trim() ||
+    identity?.brandName?.trim() ||
+    (known ? (found.character ?? found.brand!) : name);
   const facts = { ...state.facts, ip, ipConfirmed: true as const };
   const title = repairListingTitle(state.title, facts).title;
   const validated = validateTitle(title);
@@ -1116,7 +1230,12 @@ export async function proposeListingEnrichment(
       brandName: found.brand,
       characterId: found.characterId,
       characterName: found.character,
-      unmatchedName: known ? null : name,
+      unmatchedName:
+        identity?.characterName && !identity.characterId
+          ? identity.characterName
+          : known
+            ? null
+            : name,
       title: validated.title,
       description,
       collections,
@@ -1188,6 +1307,35 @@ export async function applyListingEnrichment(
 
   let brandId = input.brandId;
   let characterId = input.characterId;
+  if (brandId && !characterId) {
+    const named = presentName(input.name);
+    const brandOnly = await resolveSavedBrand(brandId, null);
+    const brandLabel = brandOnly.ok ? brandOnly.brand.brand : "";
+    if (named && named.toLowerCase() !== brandLabel.toLowerCase()) {
+      const made = await createBrandEntry({
+        name: named,
+        parentBrandId: brandId,
+      });
+      if (made.ok) {
+        characterId = made.slug;
+      } else {
+        const existing = await resolveSavedBrand(named, null);
+        if (existing.ok && existing.character) {
+          brandId = existing.brand.id;
+          characterId = existing.character.id;
+        } else {
+          return {
+            ok: false,
+            message: made.message,
+            title: null,
+            brandId: null,
+            characterId: null,
+            collectionIds: [],
+          };
+        }
+      }
+    }
+  }
   if (!brandId) {
     const created = await createBrandEntry({
       name: presentName(input.name),

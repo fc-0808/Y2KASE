@@ -991,6 +991,95 @@ export async function classifyCharacterBrand(
   }
 }
 
+const VISIBLE_CHARACTER_PROMPT = `You name the brand and the specific character visible on a product for a licensed character store.
+
+Brand must be copied verbatim from this catalogue, or null:
+${BRAND_VOCABULARY}
+
+Character:
+- If the character is in that brand's list, copy the listed name verbatim.
+- If you can see a specific character who is not in the list, write that character's real name. A Disney photo of Elsa is "Elsa", even though Elsa is not listed.
+- Name a character only when the face, costume, or printed name is actually visible. Do not guess a character from the brand alone.
+- A species or a colour is not a character. "bunny", "cat", "pink", and "princess" are null.
+- If you cannot tell which character it is, character is null.
+
+Return JSON only:
+{ "brand": string | null, "character": string | null, "confidence": "high" | "medium" | "low" | "none", "evidence": string[] }`;
+
+export type VisibleCharacterRead = {
+  brand: string | null;
+  character: string | null;
+  confidence: BrandConfidence;
+  evidence: string[];
+};
+
+const EMPTY_VISIBLE_CHARACTER: VisibleCharacterRead = {
+  brand: null,
+  character: null,
+  confidence: "none",
+  evidence: [],
+};
+
+/**
+ * Name the character in the photos, including one the registry has not listed.
+ *
+ * The closed classifier drops that name, which left photo Detect filing the
+ * brand alone. This read keeps the name so the caller can add the character
+ * under the brand. A failure returns an empty read and never throws.
+ */
+export async function classifyVisibleCharacter(
+  images: string[],
+  log?: (msg: string) => void,
+): Promise<VisibleCharacterRead> {
+  if (images.length === 0) return EMPTY_VISIBLE_CHARACTER;
+
+  try {
+    const { client, model } = visionClient();
+    const raw = await visionJsonCompletion(
+      client,
+      model,
+      [
+        { role: "system", content: VISIBLE_CHARACTER_PROMPT },
+        {
+          role: "user",
+          content: [
+            {
+              type: "text",
+              text: "Name the brand and the specific character visible in these photos. Return JSON only.",
+            },
+            ...sampleEvenly(images, MAX_BRAND_IMAGES).map((url) =>
+              imagePart(url, "high"),
+            ),
+          ],
+        },
+      ],
+      BRAND_CLASSIFY_TEMPERATURE,
+    );
+    const obj = parseJsonObject(raw);
+    if (!obj) {
+      log?.("character read returned unparseable output");
+      return EMPTY_VISIBLE_CHARACTER;
+    }
+    const asText = (value: unknown): string | null =>
+      typeof value === "string" && value.trim() ? value.trim() : null;
+    const result: VisibleCharacterRead = {
+      brand: asText(obj.brand),
+      character: asText(obj.character),
+      confidence: coerceConfidence(obj.confidence),
+      evidence: coerceEvidence(obj.evidence),
+    };
+    log?.(
+      `character read → brand=${result.brand ?? "null"}, character=${result.character ?? "null"}, confidence=${result.confidence}`,
+    );
+    return result;
+  } catch (err) {
+    log?.(
+      `character read failed (${err instanceof Error ? err.message : err})`,
+    );
+    return EMPTY_VISIBLE_CHARACTER;
+  }
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Incoming-folder classifier (pre-ingest receiving dock)
 // ─────────────────────────────────────────────────────────────────────────────
