@@ -24,6 +24,7 @@ import {
   effectiveStylePrice,
   normalizeStylePrices,
   normalizeImageStyleTags,
+  orderStyles,
 } from "@/lib/pricing";
 import { getProductType, priceAxisFor } from "./product-types";
 
@@ -431,23 +432,32 @@ export function pricesMatch(a: number, b: number): boolean {
 }
 
 /**
- * Selectable price tiers for a custom variation, taken from this device
- * type's live price table (the same numbers the Style picker charges).
+ * Selectable price tiers for a custom variation.
  *
- * Unique by amount — Case + Charm and Case + Grip both ring up $34.99, so
- * they share one chip. Axis order is preserved (most complete first).
+ * The chips are the bundles this listing sells, at the price it charges.
+ * A charm-only iPhone case therefore offers Case + Charm, not Case + Grip,
+ * even though those two bundles share an amount on the master table.
+ * Bundles that do share an amount on this listing still share one chip —
+ * the control sets a price — and every bundle at that amount stays named.
  */
 export type CustomStylePricePreset = {
   /** Canonical style (or type label, on a flat-priced line) this amount is. */
   label: string;
   price: number;
-  /** Other canonical styles that share this amount. */
+  /** Other bundles on this listing that share this amount. */
   also: string[];
 };
+
+/** Every bundle name on a price chip, primary first. */
+export function pricePresetLabel(preset: CustomStylePricePreset): string {
+  return [preset.label, ...preset.also].join(" · ");
+}
 
 export function customStylePricePresets(
   productType: string,
   currency: string,
+  offered?: readonly string[],
+  overrides?: unknown,
 ): CustomStylePricePreset[] {
   const type = getProductType(productType);
   const axis = priceAxisFor(productType);
@@ -469,8 +479,16 @@ export function customStylePricePresets(
   };
 
   if (axis) {
-    for (const style of axis.values) {
-      add(style, type.getPriceFromOptions({ [axis.name]: style }, currency));
+    const onAxis = new Set(axis.values);
+    const selling = offered?.length
+      ? orderStyles(offered).filter((style) => onAxis.has(style))
+      : [];
+    const styles = selling.length > 0 ? selling : axis.values;
+    for (const style of styles) {
+      add(
+        style,
+        effectiveStylePrice(style, currency, overrides),
+      );
     }
   } else {
     add(type.label, type.getBasePrice(currency));

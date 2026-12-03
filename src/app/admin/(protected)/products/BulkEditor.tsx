@@ -1288,6 +1288,8 @@ function IndividualWorkspace({
                   }))}
                 productType={activeMeta.productType}
                 currency={activeMeta.currency}
+                offeredStyles={active.styles}
+                stylePrices={active.stylePrices}
                 onEditPhoto={(image) => openCrop(image.id)}
               />
 

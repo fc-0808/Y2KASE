@@ -15,6 +15,7 @@ import {
   applyCustomImageTags,
   customStyleByLabel,
   customStylePricePresets,
+  pricePresetLabel,
   hydrateCustomStyles,
   imageForStyleSelection,
   isCanonicalPriceValue,
@@ -269,6 +270,56 @@ test("price presets are this device type's live tiers, unique by amount", () => 
   assert.equal(watch[0].price, 14.99);
   assert.equal(isDevicePricePreset("airpod_case", "USD", 34.99), true);
   assert.equal(isDevicePricePreset("airpod_case", "USD", 19.99), false);
+});
+
+test("a charm-only listing prices Case + Charm, not the grip bundles", () => {
+  const charm = customStylePricePresets("iphone_case", "USD", [
+    "Case + Charm",
+    "Case Only",
+    "Charm Only",
+  ]);
+  assert.deepEqual(
+    charm.map((preset) => [pricePresetLabel(preset), preset.price]),
+    [
+      ["Case + Charm", 34.99],
+      ["Case Only", 24.99],
+      ["Charm Only", 12.99],
+    ],
+  );
+  assert.equal(
+    charm.some((preset) => /grip/i.test(pricePresetLabel(preset))),
+    false,
+  );
+});
+
+test("shared amounts keep every bundle this listing sells", () => {
+  const both = customStylePricePresets("iphone_case", "USD", [
+    "Case + Grip + Charm",
+    "Case + Grip",
+    "Case + Charm",
+    "Case Only",
+    "Grip Only",
+    "Charm Only",
+  ]);
+  const mid = both.find((preset) => preset.price === 34.99);
+  assert.equal(pricePresetLabel(mid!), "Case + Grip · Case + Charm");
+});
+
+test("listing price overrides rename the chip to the bundle that charges them", () => {
+  const ring = customStylePricePresets(
+    "iphone_case",
+    "USD",
+    ["Case + Charm", "Case Only", "Charm Only"],
+    { "Case + Charm": 39.99, "Case Only": 34.99 },
+  );
+  assert.deepEqual(
+    ring.map((preset) => [pricePresetLabel(preset), preset.price]),
+    [
+      ["Case + Charm", 39.99],
+      ["Case Only", 34.99],
+      ["Charm Only", 12.99],
+    ],
+  );
 });
 
 test("Case + Charm can stay on more than one photo", () => {

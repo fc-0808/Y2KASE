@@ -31,6 +31,7 @@ import {
   customStylePricePresets,
   emptyCustomStyleDraft,
   isDevicePricePreset,
+  pricePresetLabel,
   pricesMatch,
   suggestedCustomStylePrice,
   taggingStylesFor,
@@ -52,6 +53,8 @@ export function CustomVariationsEditor({
   images,
   productType,
   currency,
+  offeredStyles,
+  stylePrices,
   onEditPhoto,
 }: {
   flagged: boolean;
@@ -61,14 +64,18 @@ export function CustomVariationsEditor({
   images: CustomVariationImage[];
   productType: string;
   currency: string;
+  /** Bundles this listing sells. Chips follow these, not the full device table. */
+  offeredStyles?: readonly string[];
+  /** Listing price overrides, so a ring-holder amount shows on the matching bundle. */
+  stylePrices?: Record<string, string>;
   /** Opens the crop studio for this gallery photo. Omitted outside bulk edit. */
   onEditPhoto?: (image: CustomVariationImage) => void;
 }) {
   const [pickingId, setPickingId] = useState<string | null>(null);
   const axisName = priceAxisFor(productType)?.name ?? STYLE_OPTION_NAME;
   const pricePresets = useMemo(
-    () => customStylePricePresets(productType, currency),
-    [productType, currency],
+    () => customStylePricePresets(productType, currency, offeredStyles, stylePrices),
+    [productType, currency, offeredStyles, stylePrices],
   );
   const byId = useMemo(
     () => new Map(images.map((image) => [image.id, image])),
@@ -412,24 +419,23 @@ function PricePresetPicker({
     >
       {presets.map((preset) => {
         const checked = pricesMatch(value, preset.price);
-        const also =
-          preset.also.length > 0 ? ` · also ${preset.also.join(", ")}` : "";
+        const caption = pricePresetLabel(preset);
         return (
           <button
             key={preset.price}
             type="button"
             role="radio"
             aria-checked={checked}
-            title={`${preset.label}${also}: ${formatPrice(preset.price, currency)}`}
+            title={`${caption}: ${formatPrice(preset.price, currency)}`}
             onClick={() => onChange(preset.price)}
-            className={`max-w-full truncate rounded-full border px-2 py-0.5 text-[10px] font-semibold outline-none transition focus-visible:ring-2 focus-visible:ring-[var(--primary)]/50 ${
+            className={`max-w-full rounded-full border px-2 py-0.5 text-left text-[10px] font-semibold leading-tight outline-none transition focus-visible:ring-2 focus-visible:ring-[var(--primary)]/50 ${
               checked
                 ? "border-[var(--primary)] bg-[var(--primary)] text-white"
                 : "border-[var(--border)] text-[var(--foreground)]/70 hover:border-[var(--primary)]"
             }`}
           >
             <span className={checked ? "text-white/80" : "text-[var(--foreground)]/45"}>
-              {preset.label}
+              {caption}
             </span>{" "}
             <span className="tabular-nums">
               {formatPrice(preset.price, currency)}

@@ -811,6 +811,8 @@ export function ProductEditor({
             }))}
           productType={productType}
           currency={currency}
+          offeredStyles={showStyles ? styles : []}
+          stylePrices={stylePrices}
         />
 
         {showStyles && (
