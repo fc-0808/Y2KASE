@@ -643,6 +643,24 @@ function BrandFields({
         <button
           type="button"
           onClick={() => {
+            const brand = options.brands.find((item) => item.id === value.brandId);
+            const character = characters.find((item) => item.id === value.characterId);
+            setDetecting(true);
+            void onCommitIdentity({
+              brandId: value.brandId || null,
+              brandName: brand?.name ?? null,
+              characterId: value.characterId || null,
+              characterName: character?.name ?? null,
+            }).finally(() => setDetecting(false));
+          }}
+          disabled={detecting}
+          className="inline-flex items-center gap-1 rounded-full bg-[var(--primary)] px-2.5 py-1 text-[11px] font-bold text-white disabled:opacity-50"
+        >
+          Update listing
+        </button>
+        <button
+          type="button"
+          onClick={() => {
             setAdding(adding === "brand" ? null : "brand");
             setName("");
           }}

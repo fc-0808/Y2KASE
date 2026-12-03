@@ -68,7 +68,6 @@ import {
 import {
   loadProductTitleState,
   proposeListingTitle,
-  rewriteTitleKeepingBrand,
   stripIdentityTerms,
   type TitleProposalMode,
   type TitleProposalResult,
@@ -1464,9 +1463,44 @@ export async function regenerateListingIdentity(
     input.characterName || input.brandName || input.unmatchedName || "",
   );
   if (!label) {
+    const state = await loadProductTitleState(productId);
     const previous = await db.query.products.findFirst({
       where: eq(products.id, productId),
-      columns: { description: true, brandName: true, characterName: true },
+      columns: {
+        title: true,
+        description: true,
+        tags: true,
+        brandName: true,
+        characterName: true,
+      },
+    });
+    if (!state || !previous) {
+      return {
+        ok: false,
+        message: "Product not found.",
+        title: null,
+        brandId: null,
+        characterId: null,
+        collectionIds: [],
+      };
+    }
+    const stored = classifyBrandContext([
+      previous.brandName,
+      previous.characterName,
+    ]);
+    const strip = mentionedIdentityTerms(
+      [previous.title, previous.description, ...(previous.tags ?? [])].join(" "),
+    );
+    strip.push(
+      ...(stored.characterId ? characterTerms(stored.characterId) : []),
+      ...(stored.brandId ? brandTerms(stored.brandId) : []),
+    );
+    const uniqueStrip = [...new Set(strip)];
+    const bareTitle = stripIdentityTerms(previous.title, uniqueStrip);
+    const repaired = repairListingTitle(bareTitle, {
+      ...state.facts,
+      ip: null,
+      ipConfirmed: true,
     });
     const cleared = await updateProductBrand(productId, null, null);
     if (!cleared.ok) {
@@ -1479,29 +1513,39 @@ export async function regenerateListingIdentity(
         collectionIds: [],
       };
     }
-    const rewritten = await rewriteTitleKeepingBrand(productId);
-    let title: string | null = null;
-    if (rewritten.title) {
-      const saved = await updateProductTitle(productId, rewritten.title);
-      if (saved.ok && saved.title) title = saved.title;
+    const saved = await updateProductTitle(productId, repaired.title);
+    if (!saved.ok || !saved.title) {
+      return {
+        ok: false,
+        message: saved.message,
+        title: null,
+        brandId: null,
+        characterId: null,
+        collectionIds: [],
+      };
     }
-    const previousId = classifyBrandContext([
-      previous?.brandName,
-      previous?.characterName,
-    ]);
-    const strip = [
-      ...(previousId.characterId ? characterTerms(previousId.characterId) : []),
-      ...(previousId.brandId ? brandTerms(previousId.brandId) : []),
-    ];
-    if (strip.length > 0 && previous?.description) {
-      const description = stripIdentityTerms(previous.description, strip);
-      if (description && description !== previous.description) {
-        await db
-          .update(products)
-          .set({ description, updatedAt: new Date() })
-          .where(eq(products.id, productId));
-      }
-    }
+    const title = saved.title;
+    const strippedDescription = tidyCopy(
+      stripIdentityTerms(previous.description ?? "", uniqueStrip),
+    );
+    const noun = listingNoun(state.facts.productTypeId);
+    const fit = deviceCoveragePhrase(state.facts.models);
+    const description =
+      strippedDescription ||
+      tidyCopy(
+        `${noun}.${fit ? ` Fits ${fit}.` : ""}${state.facts.magsafe ? " MagSafe compatible." : ""}`,
+      );
+    const tags = (previous.tags ?? []).filter(
+      (tag) => stripIdentityTerms(tag, uniqueStrip).trim().length > 0,
+    );
+    await db
+      .update(products)
+      .set({
+        description,
+        tags,
+        updatedAt: new Date(),
+      })
+      .where(eq(products.id, productId));
     const membership = await db.query.products.findFirst({
       where: eq(products.id, productId),
       columns: { id: true },
@@ -1509,9 +1553,7 @@ export async function regenerateListingIdentity(
     });
     return {
       ok: true,
-      message: title
-        ? `Listing updated for Originals. “${title}”.`
-        : "Filed in Originals.",
+      message: `Listing updated for Originals. “${title}”.`,
       title,
       brandId: null,
       characterId: null,
@@ -1549,6 +1591,25 @@ export async function regenerateListingIdentity(
     characterId: drafted.proposal.characterId,
     name: drafted.proposal.name,
   });
+}
+
+/** Brand and character names written in a title, longest match first, repeatedly. */
+function mentionedIdentityTerms(text: string): string[] {
+  const terms: string[] = [];
+  let rest = text;
+  for (let pass = 0; pass < 8; pass += 1) {
+    const hit = classifyBrandContext([rest]);
+    const next = [
+      ...(hit.characterId ? characterTerms(hit.characterId) : []),
+      ...(hit.brandId ? brandTerms(hit.brandId) : []),
+    ].filter((term) => term.trim().length >= 3);
+    if (next.length === 0) break;
+    terms.push(...next);
+    const stripped = stripIdentityTerms(rest, next);
+    if (stripped === rest) break;
+    rest = stripped;
+  }
+  return terms;
 }
 
 function presentName(raw: string): string {

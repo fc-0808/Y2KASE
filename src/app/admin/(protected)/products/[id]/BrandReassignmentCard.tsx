@@ -139,13 +139,34 @@ export function BrandReassignmentCard({
       <div className="mb-2 flex items-center justify-between">
         <h2 className="text-sm font-bold">Brand &amp; character</h2>
         {!editing && (
-          <button
-            type="button"
-            onClick={startEditing}
-            className="text-xs font-semibold text-[var(--primary)] hover:underline"
-          >
-            Reassign
-          </button>
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() =>
+                startSaving(async () => {
+                  const res = await regenerateListingIdentity(productId, {
+                    brandId: current.brandId,
+                    brandName: current.brandName,
+                    characterId: current.characterId,
+                    characterName: current.characterName,
+                  });
+                  setResult({ ok: res.ok, message: res.message });
+                  if (res.ok) router.refresh();
+                })
+              }
+              className="text-xs font-bold text-[var(--primary)] hover:underline disabled:opacity-40"
+            >
+              {saving ? "Updating…" : "Update listing"}
+            </button>
+            <button
+              type="button"
+              onClick={startEditing}
+              className="text-xs font-semibold text-[var(--primary)] hover:underline"
+            >
+              Reassign
+            </button>
+          </div>
         )}
       </div>
 
