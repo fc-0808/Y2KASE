@@ -1214,18 +1214,10 @@ function IndividualWorkspace({
           {active && activeMeta ? (
             <div className="space-y-4">
               <div className="flex items-start justify-between gap-3">
-                <div className="flex min-w-0 items-start gap-3">
-                  <ThumbnailPair
-                    current={activeMeta.currentThumbnailUrl}
-                    proposed={activeMeta.proposedThumbnailUrl}
-                    proposedStatus={activeMeta.proposedThumbnailStatus}
-                    size="md"
-                    onEnlarge={openThumbnail}
-                  />
-                  <div className="min-w-0">
-                    <h3 className="line-clamp-2 text-base font-black leading-snug">
-                      {activeMeta.title}
-                    </h3>
+                <div className="min-w-0">
+                  <h3 className="line-clamp-2 text-base font-black leading-snug">
+                    {activeMeta.title}
+                  </h3>
                     <FeaturePills
                       status={activeMeta.status}
                       magsafe={active.catalog.magsafe}
@@ -1243,7 +1235,6 @@ function IndividualWorkspace({
                       images
                       {active.videoUrl ? " · 1 video" : ""}
                     </p>
-                  </div>
                 </div>
                 <Link
                   href={`/products/${activeMeta.slug}`}
@@ -1479,6 +1470,7 @@ function IndividualWorkspace({
               <BulkThumbnailTools
                 product={activeMeta}
                 onChanged={() => refreshThumbnail(activeMeta.id)}
+                onEnlarge={openThumbnail}
               />
 
               <div className="rounded-2xl border border-[var(--border)] p-3.5">
@@ -2326,7 +2318,7 @@ function ThumbnailPair({
   current: string | null;
   proposed: string | null;
   proposedStatus: string | null;
-  size: "sm" | "md";
+  size: "sm" | "md" | "lg";
   onEnlarge: (url: string, title: string) => void;
 }) {
   const showProposed = Boolean(proposed && proposed !== current);
@@ -2360,7 +2352,7 @@ function ThumbFigure({
 }: {
   url: string | null;
   label: string;
-  size: "sm" | "md";
+  size: "sm" | "md" | "lg";
   proposed?: boolean;
   onEnlarge: (url: string, title: string) => void;
 }) {
@@ -2409,10 +2401,11 @@ function ProductThumb({
   proposed = false,
 }: {
   url: string | null;
-  size: "sm" | "md";
+  size: "sm" | "md" | "lg";
   proposed?: boolean;
 }) {
-  const box = size === "md" ? "h-16 w-16" : "h-12 w-12";
+  const box =
+    size === "lg" ? "h-44 w-36" : size === "md" ? "h-16 w-16" : "h-12 w-12";
   return (
     <div
       className={`relative ${box} shrink-0 overflow-hidden rounded-lg bg-white ring-1 ${
@@ -2424,7 +2417,7 @@ function ProductThumb({
           src={url}
           alt=""
           fill
-          sizes={size === "md" ? "64px" : "56px"}
+          sizes={size === "lg" ? "144px" : size === "md" ? "64px" : "56px"}
           className="object-contain"
         />
       )}
@@ -2520,9 +2513,11 @@ const THUMB_ACTION_LABEL: Record<ThumbnailStudioAction, string> = {
 function BulkThumbnailTools({
   product,
   onChanged,
+  onEnlarge,
 }: {
   product: BulkEditProduct;
   onChanged: () => Promise<void>;
+  onEnlarge: (url: string, title: string) => void;
 }) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
@@ -2669,6 +2664,15 @@ function BulkThumbnailTools({
         Click a thumbnail to enlarge it. Approve makes the generated image the
         current listing thumbnail.
       </p>
+      <div className="mt-3">
+        <ThumbnailPair
+          current={product.currentThumbnailUrl}
+          proposed={product.proposedThumbnailUrl}
+          proposedStatus={product.proposedThumbnailStatus}
+          size="lg"
+          onEnlarge={onEnlarge}
+        />
+      </div>
       <div className="mt-2.5 flex flex-wrap gap-1.5">
         {actions.map((action) => {
           const label =
