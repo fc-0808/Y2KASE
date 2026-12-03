@@ -181,6 +181,31 @@ export function BulkCatalogEditor({
         <Tags className="h-4 w-4" /> Catalog
       </p>
       <div className="space-y-4">
+        <ListingActions
+          productId={productId}
+          options={options}
+          value={value}
+          characters={characters}
+          onCommitIdentity={(input) => commitIdentity(input)}
+          onOptionsChange={onOptionsChange}
+          onUseEnrichment={(next) => {
+            patch({
+              brandId: next.brandId,
+              characterId: next.characterId,
+              collectionIds: next.collectionIds,
+            });
+            onTitleApplied?.(next.title);
+          }}
+        />
+        {filingNote && (
+          <p
+            className={`-mt-2 text-[11px] font-semibold ${
+              filingNote.ok ? "text-green-600" : "text-red-500"
+            }`}
+          >
+            {filingNote.message}
+          </p>
+        )}
         {offersMagSafe && (
           <div className="grid gap-2 sm:grid-cols-2">
             <SwitchRow
@@ -211,23 +236,13 @@ export function BulkCatalogEditor({
         )}
 
         <BrandFields
-          productId={productId}
           options={options}
           value={value}
           characters={characters}
           onBrand={setBrand}
           onCharacter={(characterId) => patch({ characterId })}
-          onAssign={(brandId, characterId) => patch({ brandId, characterId })}
           onCommitIdentity={(input) => commitIdentity(input)}
           onOptionsChange={onOptionsChange}
-          onUseEnrichment={(next) => {
-            patch({
-              brandId: next.brandId,
-              characterId: next.characterId,
-              collectionIds: next.collectionIds,
-            });
-            onTitleApplied?.(next.title);
-          }}
         />
 
         <CollectionPicker
@@ -236,15 +251,6 @@ export function BulkCatalogEditor({
           onAdd={(id) => void fileCollection(id)}
           onRemove={(id) => void unfileCollection(id)}
         />
-        {filingNote && (
-          <p
-            className={`text-[11px] font-semibold ${
-              filingNote.ok ? "text-green-600" : "text-red-500"
-            }`}
-          >
-            {filingNote.message}
-          </p>
-        )}
 
         <ChipGroup
           icon={<Palette className="h-3.5 w-3.5" />}
@@ -380,14 +386,11 @@ function ProposalActions({
   );
 }
 
-function BrandFields({
+function ListingActions({
   productId,
   options,
   value,
   characters,
-  onBrand,
-  onCharacter,
-  onAssign,
   onCommitIdentity,
   onOptionsChange,
   onUseEnrichment,
@@ -396,9 +399,6 @@ function BrandFields({
   options: BulkCatalogOptions;
   value: BulkCatalogState;
   characters: { id: string; name: string }[];
-  onBrand: (brandId: string) => void;
-  onCharacter: (characterId: string) => void;
-  onAssign: (brandId: string, characterId: string) => void;
   onCommitIdentity: (input: IdentityInput) => Promise<void>;
   onOptionsChange: (next: BulkCatalogOptions) => void;
   onUseEnrichment: (next: {
@@ -408,19 +408,210 @@ function BrandFields({
     collectionIds: number[];
   }) => void;
 }) {
-  const [adding, setAdding] = useState<"brand" | "character" | null>(null);
-  const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [detecting, setDetecting] = useState(false);
   const [hint, setHint] = useState("");
   const [enrichment, setEnrichment] = useState<EnrichmentProposal | null>(null);
   const [note, setNote] = useState<{ ok: boolean; message: string } | null>(null);
-  const [suggestion, setSuggestion] = useState<{
-    brandId: string;
-    brandName: string;
-    characterId: string | null;
-    characterName: string | null;
-  } | null>(null);
+
+  async function enrich(name: string) {
+    setDetecting(true);
+    setEnrichment(null);
+    setNote(null);
+    try {
+      await onCommitIdentity({
+        brandId: null,
+        brandName: null,
+        characterId: null,
+        characterName: null,
+        unmatchedName: name,
+      });
+      setHint("");
+    } catch (err) {
+      setNote({
+        ok: false,
+        message: err instanceof Error ? err.message : "Detection failed.",
+      });
+    } finally {
+      setDetecting(false);
+    }
+  }
+
+  async function detect() {
+    const named = hint.trim();
+    if (named) {
+      await enrich(named);
+      return;
+    }
+    setDetecting(true);
+    setEnrichment(null);
+    setNote(null);
+    try {
+      const res = await proposeListingFromPhotos(productId);
+      setNote({ ok: res.ok, message: res.message });
+      const proposal = res.proposal;
+      const confident =
+        res.confidence === "high" || res.confidence === "medium";
+      if (
+        proposal?.brandId &&
+        proposal.title &&
+        proposal.description &&
+        confident
+      ) {
+        const applied = await applyListingEnrichment(productId, {
+          title: proposal.title,
+          description: proposal.description,
+          brandId: proposal.brandId,
+          characterId: proposal.characterId,
+          name: proposal.name,
+        });
+        setNote({ ok: applied.ok, message: applied.message });
+        if (!applied.ok || !applied.title || !applied.brandId) {
+          setEnrichment(proposal);
+          return;
+        }
+        onOptionsChange(await getBulkCatalogOptions());
+        onUseEnrichment({
+          title: applied.title,
+          brandId: applied.brandId,
+          characterId: applied.characterId ?? "",
+          collectionIds: applied.collectionIds,
+        });
+        return;
+      }
+      setEnrichment(proposal);
+    } catch (err) {
+      setNote({
+        ok: false,
+        message: err instanceof Error ? err.message : "Detection failed.",
+      });
+    } finally {
+      setDetecting(false);
+    }
+  }
+
+  return (
+    <div className="rounded-xl border border-[var(--border)] bg-[var(--muted)]/30 p-3">
+      <p className="text-xs font-bold">Listing</p>
+      <p className="mt-0.5 text-[11px] leading-relaxed text-[var(--foreground)]/55">
+        Rewrites the product name, description, and collections. Detect reads
+        the photos. Update listing uses the brand and character selected below.
+      </p>
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        <input
+          value={hint}
+          onChange={(event) => setHint(event.target.value)}
+          placeholder="Name, e.g. Sailor Moon"
+          aria-label="Name for Detect"
+          className="min-w-0 flex-1 rounded-full border border-[var(--border)] bg-[var(--background)] px-3 py-1 text-[11px] outline-none focus:border-[var(--primary)]"
+        />
+        <button
+          type="button"
+          onClick={() => void detect()}
+          disabled={detecting}
+          className="inline-flex items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--background)] px-2.5 py-1 text-[11px] font-semibold hover:border-[var(--primary)] disabled:opacity-50"
+        >
+          {detecting ? (
+            <Loader2 className="h-3 w-3 animate-spin" />
+          ) : (
+            <Sparkles className="h-3 w-3" />
+          )}
+          {hint.trim() ? "Detect with this name" : "Detect from photos"}
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            const brand = options.brands.find((item) => item.id === value.brandId);
+            const character = characters.find((item) => item.id === value.characterId);
+            setDetecting(true);
+            void onCommitIdentity({
+              brandId: value.brandId || null,
+              brandName: brand?.name ?? null,
+              characterId: value.characterId || null,
+              characterName: character?.name ?? null,
+            }).finally(() => setDetecting(false));
+          }}
+          disabled={detecting}
+          className="inline-flex items-center gap-1 rounded-full bg-[var(--primary)] px-2.5 py-1 text-[11px] font-bold text-white disabled:opacity-50"
+        >
+          Update listing
+        </button>
+      </div>
+      {enrichment && (
+        <EnrichmentCard
+          proposal={enrichment}
+          busy={busy || detecting}
+          onChange={setEnrichment}
+          onDismiss={() => setEnrichment(null)}
+          onUse={async () => {
+            if (!enrichment.title || !enrichment.description) return;
+            if (!enrichment.brandId && !enrichment.name) return;
+            setBusy(true);
+            setNote(null);
+            try {
+              const res = await applyListingEnrichment(productId, {
+                title: enrichment.title,
+                description: enrichment.description,
+                brandId: enrichment.brandId,
+                characterId: enrichment.characterId,
+                name: enrichment.name,
+              });
+              setNote({ ok: res.ok, message: res.message });
+              if (!res.ok || !res.title || !res.brandId) return;
+              onOptionsChange(await getBulkCatalogOptions());
+              onUseEnrichment({
+                title: res.title,
+                brandId: res.brandId,
+                characterId: res.characterId ?? "",
+                collectionIds: res.collectionIds,
+              });
+              setEnrichment(null);
+              setHint("");
+            } catch (err) {
+              setNote({
+                ok: false,
+                message: err instanceof Error ? err.message : "Could not apply that.",
+              });
+            } finally {
+              setBusy(false);
+            }
+          }}
+        />
+      )}
+      {note && (
+        <p
+          className={`mt-2 text-[11px] font-semibold ${
+            note.ok ? "text-green-600" : "text-red-500"
+          }`}
+        >
+          {note.message}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function BrandFields({
+  options,
+  value,
+  characters,
+  onBrand,
+  onCharacter,
+  onCommitIdentity,
+  onOptionsChange,
+}: {
+  options: BulkCatalogOptions;
+  value: BulkCatalogState;
+  characters: { id: string; name: string }[];
+  onBrand: (brandId: string) => void;
+  onCharacter: (characterId: string) => void;
+  onCommitIdentity: (input: IdentityInput) => Promise<void>;
+  onOptionsChange: (next: BulkCatalogOptions) => void;
+}) {
+  const [adding, setAdding] = useState<"brand" | "character" | null>(null);
+  const [name, setName] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<{ ok: boolean; message: string } | null>(null);
 
   async function addEntry(kind: "brand" | "character") {
     const trimmed = name.trim();
@@ -485,84 +676,6 @@ function BrandFields({
     }
   }
 
-  async function enrich(name: string) {
-    setDetecting(true);
-    setSuggestion(null);
-    setEnrichment(null);
-    setNote(null);
-    try {
-      await onCommitIdentity({
-        brandId: null,
-        brandName: null,
-        characterId: null,
-        characterName: null,
-        unmatchedName: name,
-      });
-      setHint("");
-    } catch (err) {
-      setNote({
-        ok: false,
-        message: err instanceof Error ? err.message : "Detection failed.",
-      });
-    } finally {
-      setDetecting(false);
-    }
-  }
-
-  async function detect() {
-    const named = hint.trim();
-    if (named) {
-      await enrich(named);
-      return;
-    }
-    setDetecting(true);
-    setSuggestion(null);
-    setEnrichment(null);
-    setNote(null);
-    try {
-      const res = await proposeListingFromPhotos(productId);
-      setNote({ ok: res.ok, message: res.message });
-      const proposal = res.proposal;
-      const confident =
-        res.confidence === "high" || res.confidence === "medium";
-      if (
-        proposal?.brandId &&
-        proposal.title &&
-        proposal.description &&
-        confident
-      ) {
-        const applied = await applyListingEnrichment(productId, {
-          title: proposal.title,
-          description: proposal.description,
-          brandId: proposal.brandId,
-          characterId: proposal.characterId,
-          name: proposal.name,
-        });
-        setNote({ ok: applied.ok, message: applied.message });
-        if (!applied.ok || !applied.title || !applied.brandId) {
-          setEnrichment(proposal);
-          return;
-        }
-        onOptionsChange(await getBulkCatalogOptions());
-        onUseEnrichment({
-          title: applied.title,
-          brandId: applied.brandId,
-          characterId: applied.characterId ?? "",
-          collectionIds: applied.collectionIds,
-        });
-        return;
-      }
-      setEnrichment(proposal);
-    } catch (err) {
-      setNote({
-        ok: false,
-        message: err instanceof Error ? err.message : "Detection failed.",
-      });
-    } finally {
-      setDetecting(false);
-    }
-  }
-
   return (
     <div>
       <div className="grid gap-2 sm:grid-cols-2">
@@ -620,44 +733,6 @@ function BrandFields({
         </label>
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-2">
-        <input
-          value={hint}
-          onChange={(event) => setHint(event.target.value)}
-          placeholder="Name, e.g. Sailor Moon"
-          aria-label="Character or brand for Detect"
-          className="min-w-0 flex-1 rounded-full border border-[var(--border)] bg-[var(--background)] px-3 py-1 text-[11px] outline-none focus:border-[var(--primary)]"
-        />
-        <button
-          type="button"
-          onClick={() => void detect()}
-          disabled={detecting}
-          className="inline-flex items-center gap-1 rounded-full border border-[var(--border)] px-2.5 py-1 text-[11px] font-semibold hover:border-[var(--primary)] disabled:opacity-50"
-        >
-          {detecting ? (
-            <Loader2 className="h-3 w-3 animate-spin" />
-          ) : (
-            <Sparkles className="h-3 w-3" />
-          )}
-          {hint.trim() ? "Detect with this name" : "Detect from photos"}
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            const brand = options.brands.find((item) => item.id === value.brandId);
-            const character = characters.find((item) => item.id === value.characterId);
-            setDetecting(true);
-            void onCommitIdentity({
-              brandId: value.brandId || null,
-              brandName: brand?.name ?? null,
-              characterId: value.characterId || null,
-              characterName: character?.name ?? null,
-            }).finally(() => setDetecting(false));
-          }}
-          disabled={detecting}
-          className="inline-flex items-center gap-1 rounded-full bg-[var(--primary)] px-2.5 py-1 text-[11px] font-bold text-white disabled:opacity-50"
-        >
-          Update listing
-        </button>
         <button
           type="button"
           onClick={() => {
@@ -695,65 +770,6 @@ function BrandFields({
             className="rounded-full bg-[var(--primary)] px-3 text-xs font-bold text-white disabled:opacity-40"
           >
             {busy ? "Adding…" : "Add"}
-          </button>
-        </div>
-      )}
-      {enrichment && (
-        <EnrichmentCard
-          proposal={enrichment}
-          busy={busy || detecting}
-          onChange={setEnrichment}
-          onDismiss={() => setEnrichment(null)}
-          onUse={async () => {
-            if (!enrichment.title || !enrichment.description) return;
-            if (!enrichment.brandId && !enrichment.name) return;
-            setBusy(true);
-            setNote(null);
-            try {
-              const res = await applyListingEnrichment(productId, {
-                title: enrichment.title,
-                description: enrichment.description,
-                brandId: enrichment.brandId,
-                characterId: enrichment.characterId,
-                name: enrichment.name,
-              });
-              setNote({ ok: res.ok, message: res.message });
-              if (!res.ok || !res.title || !res.brandId) return;
-              onOptionsChange(await getBulkCatalogOptions());
-              onUseEnrichment({
-                title: res.title,
-                brandId: res.brandId,
-                characterId: res.characterId ?? "",
-                collectionIds: res.collectionIds,
-              });
-              setEnrichment(null);
-              setHint("");
-            } catch (err) {
-              setNote({
-                ok: false,
-                message: err instanceof Error ? err.message : "Could not apply that.",
-              });
-            } finally {
-              setBusy(false);
-            }
-          }}
-        />
-      )}
-      {suggestion && (
-        <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px]">
-          <span className="font-semibold text-[var(--foreground)]/70">
-            {suggestion.brandName}
-            {suggestion.characterName ? ` · ${suggestion.characterName}` : ""}
-          </span>
-          <button
-            type="button"
-            onClick={() => {
-              onAssign(suggestion.brandId, suggestion.characterId ?? "");
-              setSuggestion(null);
-            }}
-            className="font-semibold text-[var(--primary)] hover:underline"
-          >
-            Use this
           </button>
         </div>
       )}
