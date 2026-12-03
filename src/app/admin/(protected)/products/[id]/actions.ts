@@ -24,6 +24,7 @@ import {
   classifyBrandContext,
   resolveBrandAssignment,
   OPERATOR_EVIDENCE_PREFIX,
+  type BrandClassification,
   type BrandConfidence,
 } from "@/lib/catalog/brands";
 import { applyBrandAssignment } from "@/lib/catalog/brand-assignment";
@@ -550,6 +551,99 @@ export async function reclassifyBrandFromVision(
 }
 
 /**
+ * Photo detect with no typed name: identify the brand and the character, then
+ * draft the same title, description, and collection filing as a named Detect.
+ */
+export async function proposeListingFromPhotos(
+  productId: number,
+): Promise<EnrichmentProposalResult> {
+  const session = await requireAdmin(await headers());
+  if (!session) {
+    return { ok: false, message: "Not authorized.", proposal: null };
+  }
+
+  const product = await db.query.products.findFirst({
+    where: eq(products.id, productId),
+    columns: { id: true, title: true, sourceFolder: true },
+    with: {
+      images: {
+        columns: { url: true, position: true, sourceFilename: true },
+        orderBy: (img, { asc }) => asc(img.position),
+        limit: DETECT_IMAGE_LIMIT,
+      },
+    },
+  });
+  if (!product) {
+    return { ok: false, message: "Product not found.", proposal: null };
+  }
+  if (product.images.length === 0) {
+    return {
+      ok: false,
+      message: "No photos to classify — add images first.",
+      proposal: null,
+    };
+  }
+
+  await ensureBrandRegistry();
+  const fromText = classifyBrandContext([
+    product.title,
+    product.sourceFolder,
+    ...product.images.map((image) => image.sourceFilename),
+  ]);
+  const diagnostics: string[] = [];
+  const fromVision = await classifyCharacterBrand(
+    product.images.map((image) => image.url),
+    (msg) => diagnostics.push(msg),
+  );
+  const visionFailed = diagnostics.some((msg) => msg.includes("failed"));
+  const useVision =
+    visionBrandIsAuthoritative(fromVision) || fromText.brandId == null;
+  const winner = preferCharacter(useVision ? fromVision : fromText, [
+    fromText,
+    fromVision,
+  ]);
+  const name = winner.character ?? winner.brand;
+  if (!winner.brandId || !name) {
+    return {
+      ok: !visionFailed,
+      message: visionFailed
+        ? `Vision classifier unavailable — ${diagnostics[diagnostics.length - 1]}`
+        : "Neither the photos nor the title matched a brand in the registry — type a name or pick one.",
+      proposal: null,
+    };
+  }
+
+  const drafted = await proposeListingEnrichment(productId, name);
+  const who = winner.character
+    ? `${winner.brand} · ${winner.character}`
+    : winner.brand;
+  return {
+    ...drafted,
+    confidence: winner.confidence,
+    message: drafted.ok
+      ? `Photos read as ${who} (${winner.confidence} confidence). ${drafted.message}`
+      : drafted.message,
+  };
+}
+
+function preferCharacter(
+  primary: BrandClassification,
+  extras: BrandClassification[],
+): BrandClassification {
+  if (primary.characterId || !primary.brandId) return primary;
+  const match = extras.find(
+    (extra) => extra.characterId && extra.brandId === primary.brandId,
+  );
+  if (!match?.characterId) return primary;
+  return {
+    ...primary,
+    character: match.character,
+    characterId: match.characterId,
+    evidence: [...primary.evidence, ...match.evidence].slice(0, 6),
+  };
+}
+
+/**
  * Commit a brand/character assignment.
  *
  * The operator's choice is authoritative, so it is stamped "high" and the
@@ -943,6 +1037,7 @@ export type EnrichmentProposalResult = {
   ok: boolean;
   message: string;
   proposal: EnrichmentProposal | null;
+  confidence?: BrandConfidence;
 };
 
 /**

@@ -9,7 +9,7 @@ import { createBrand, getBulkCatalogOptions, type BulkCatalogOptions, type BulkC
 import {
   applyListingEnrichment,
   proposeListingEnrichment,
-  reclassifyBrandFromVision,
+  proposeListingFromPhotos,
   type EnrichmentProposal,
 } from "./[id]/actions";
 
@@ -386,16 +386,39 @@ function BrandFields({
     setEnrichment(null);
     setNote(null);
     try {
-      const res = await reclassifyBrandFromVision(productId);
+      const res = await proposeListingFromPhotos(productId);
       setNote({ ok: res.ok, message: res.message });
-      if (res.suggestion) {
-        setSuggestion({
-          brandId: res.suggestion.brandId,
-          brandName: res.suggestion.brandName,
-          characterId: res.suggestion.characterId,
-          characterName: res.suggestion.characterName,
+      const proposal = res.proposal;
+      const confident =
+        res.confidence === "high" || res.confidence === "medium";
+      if (
+        proposal?.brandId &&
+        proposal.title &&
+        proposal.description &&
+        confident
+      ) {
+        const applied = await applyListingEnrichment(productId, {
+          title: proposal.title,
+          description: proposal.description,
+          brandId: proposal.brandId,
+          characterId: proposal.characterId,
+          name: proposal.name,
         });
+        setNote({ ok: applied.ok, message: applied.message });
+        if (!applied.ok || !applied.title || !applied.brandId) {
+          setEnrichment(proposal);
+          return;
+        }
+        onOptionsChange(await getBulkCatalogOptions());
+        onUseEnrichment({
+          title: applied.title,
+          brandId: applied.brandId,
+          characterId: applied.characterId ?? "",
+          collectionIds: applied.collectionIds,
+        });
+        return;
       }
+      setEnrichment(proposal);
     } catch (err) {
       setNote({
         ok: false,
