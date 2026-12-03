@@ -95,6 +95,7 @@ import { detectProductImageStyles } from "./[id]/actions";
 import { ImageCropStudio } from "./ImageCropStudio";
 import { ThumbnailCropModal } from "./thumbnails/ThumbnailCropModal";
 import {
+  NORMALIZED_THUMBNAIL_FILENAME,
   actionsForThumbnailPhase,
   primaryThumbnailAction,
   thumbnailActionBlock,
@@ -1867,6 +1868,9 @@ function sortMediaByStyle(media: MediaItem[]): MediaItem[] {
   const sorted = images
     .map((image, index) => ({ image, index }))
     .sort((a, b) => {
+      const aHero = a.image.filename === NORMALIZED_THUMBNAIL_FILENAME ? 0 : 1;
+      const bHero = b.image.filename === NORMALIZED_THUMBNAIL_FILENAME ? 0 : 1;
+      if (aHero !== bHero) return aHero - bHero;
       const rank =
         styleSortRank(a.image.styleTags) - styleSortRank(b.image.styleTags);
       return rank !== 0 ? rank : a.index - b.index;
@@ -2336,11 +2340,13 @@ function ThumbnailPair({
   size: "sm" | "md" | "lg";
   onEnlarge: (url: string, title: string) => void;
 }) {
-  const showProposed = Boolean(proposed && proposed !== current);
+  const approved = proposedStatus === "approved" && Boolean(proposed);
+  const shownCurrent = approved ? proposed : current;
+  const showProposed = Boolean(proposed && proposed !== current && !approved);
   return (
     <div className="flex shrink-0 gap-1.5">
       <ThumbFigure
-        url={current}
+        url={shownCurrent}
         label="Current"
         size={size}
         onEnlarge={onEnlarge}
