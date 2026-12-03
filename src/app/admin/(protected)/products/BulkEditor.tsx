@@ -1293,9 +1293,15 @@ function IndividualWorkspace({
                 onEditPhoto={(image) => openCrop(image.id)}
               />
 
-              {activeMeta.productType === "iphone_case" ? (
+              {usesIphoneStyleTable(activeMeta.productType) ? (
                 <>
-                  <div className="grid gap-3 lg:grid-cols-2">
+                  <div
+                    className={`grid gap-3 ${
+                      activeMeta.productType === "iphone_case"
+                        ? "lg:grid-cols-2"
+                        : ""
+                    }`}
+                  >
                     <div className="rounded-2xl border border-[var(--border)] p-3.5">
                       <p className="mb-2 flex items-center gap-1.5 text-sm font-bold">
                         <Layers className="h-4 w-4" /> Style variations
@@ -1337,6 +1343,7 @@ function IndividualWorkspace({
                         }
                       />
                     </div>
+                    {activeMeta.productType === "iphone_case" && (
                     <div className="rounded-2xl border border-[var(--border)] p-3.5">
                       <p className="mb-2 flex items-center gap-1.5 text-sm font-bold">
                         <Smartphone className="h-4 w-4" /> iPhone models
@@ -1346,41 +1353,12 @@ function IndividualWorkspace({
                         onChange={(models) => updateActive({ models })}
                       />
                     </div>
+                    )}
                   </div>
                 </>
               ) : (
                 <>
-                  {activeMeta.productType === "iphone_duo_case" ? (
-                    <div className="rounded-2xl border border-[var(--border)] p-3.5">
-                      <p className="mb-2 flex items-center gap-1.5 text-sm font-bold">
-                        <Layers className="h-4 w-4" /> Style
-                      </p>
-                      <p className="text-xs text-[var(--foreground)]/60">
-                        iPhone Duo ships Case Only, at the iPhone Case Only
-                        price. Grip and charm stay on the numbered iPhone line.
-                      </p>
-                      <label className="mt-2.5 flex items-center justify-between gap-2 text-[11px] font-semibold">
-                        <span>Case Only</span>
-                        <span className="flex items-center gap-1 text-[var(--foreground)]/45">
-                          <span>{activeMeta.currency}</span>
-                          <StylePriceSelect
-                            style="Case Only"
-                            currency={activeMeta.currency}
-                            value={active.stylePrices["Case Only"] ?? ""}
-                            onChange={(price) =>
-                              updateActive({
-                                styles: ["Case Only"],
-                                stylePrices: {
-                                  ...active.stylePrices,
-                                  "Case Only": price,
-                                },
-                              })
-                            }
-                          />
-                        </span>
-                      </label>
-                    </div>
-                  ) : hasPriceAxis(activeMeta.productType) && (
+                  {hasPriceAxis(activeMeta.productType) && (
                     <div className="rounded-2xl border border-[var(--border)] p-3.5">
                       <p className="mb-2 flex items-center gap-1.5 text-sm font-bold">
                         <Layers className="h-4 w-4" /> Style variations
@@ -1948,7 +1926,7 @@ function MediaOrderEditor({
     setDetecting(true);
     setDetectMessage(null);
     try {
-      const res = await detectProductImageStyles(productId);
+      const res = await detectProductImageStyles(productId, styles);
       setDetectMessage({ ok: res.ok, message: res.message });
       if (!res.ok) return;
       onChange(

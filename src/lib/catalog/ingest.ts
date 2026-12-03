@@ -431,11 +431,11 @@ export async function ingestProductFolder(
   }
 
   let styleMap: Record<string, string[]> = {};
-  // Numbered iPhone cases offer every style, then drop the grip when the
-  // photos do not show one. iPhone Duo is Case Only — the grip check must
-  // not put charms back on that line.
+  // iPhone and iPhone Duo offer every style, then drop the grip when the
+  // photos do not show one. Each photo is then tagged with the configuration
+  // it actually shows.
   let offeredStyles = priceAxisFor(type.id)?.values ?? [];
-  if (type.id === "iphone_case" && dataUrls.length > 0) {
+  if (usesIphoneStyleTable(type.id) && dataUrls.length > 0) {
     const grip = await verifyProductGrip(dataUrls);
     if (!grip) {
       log("grip verifier unavailable — leaving grip offered");

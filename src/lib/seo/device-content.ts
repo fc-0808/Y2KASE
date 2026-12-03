@@ -100,8 +100,8 @@ const DEVICE_SEO: Record<string, DeviceSeo> = {
   },
   "iphone-duo": {
     heading: "iPhone Duo Cases",
-    tagline: "Its own mould. Case Only, the same price as an iPhone case.",
-    intro: `iPhone Duo cases are a separate line at Y2KASE. A case cut for iPhone 18, 17, or any earlier iPhone does not fit the foldable. Each design is Case Only, at the same price as an iPhone Case Only. ${FREE_SHIPPING_OFFER}.`,
+    tagline: "Its own mould. The same style prices as an iPhone case.",
+    intro: `iPhone Duo cases are a separate line at Y2KASE. A case cut for iPhone 18, 17, or any earlier iPhone does not fit the foldable. Choose Case + Grip + Charm, Case + Grip, Case + Charm, Case Only, Grip Only, or Charm Only — the same styles and the same prices as an iPhone case. ${FREE_SHIPPING_OFFER}.`,
     faqs: [
       {
         question: "Will an iPhone case fit an iPhone Duo?",
@@ -111,13 +111,13 @@ const DEVICE_SEO: Record<string, DeviceSeo> = {
       {
         question: "How much is an iPhone Duo case?",
         answer:
-          "The same as an iPhone Case Only. iPhone Duo does not offer a grip or a charm.",
+          "The same as an iPhone case. Case + Grip + Charm, Case + Grip, Case + Charm, Case Only, Grip Only, and Charm Only use the iPhone style prices.",
       },
     ],
     empty: {
       title: "No iPhone Duo designs yet",
       detail:
-        "Cases for the other iPhones do not fit iPhone Duo. This section is only for that mould, Case Only at the iPhone case price, and nothing is listed here yet.",
+        "Cases for the other iPhones do not fit iPhone Duo. This section is only for that mould, at the iPhone case style prices, and nothing is listed here yet.",
       actionHref: "/devices/iphone",
       actionLabel: "Shop iPhone cases",
     },

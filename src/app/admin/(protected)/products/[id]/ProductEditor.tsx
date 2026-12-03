@@ -190,8 +190,6 @@ export function ProductEditor({
 }) {
   const router = useRouter();
   const phoneStyles = usesIphoneStyleTable(productType);
-  const isIphoneCase = productType === "iphone_case";
-  const isDuoCase = productType === "iphone_duo_case";
   const isAirpodsCase = productType === "airpod_case";
   const showStyles = hasPriceAxis(productType);
   const fitAxis = compatibilityAxisFor(productType);
@@ -287,7 +285,7 @@ export function ProductEditor({
     setDetecting(true);
     setDetectMessage(null);
     try {
-      const res = await detectProductImageStyles(productId);
+      const res = await detectProductImageStyles(productId, styles);
       setDetectMessage({ ok: res.ok, message: res.message });
       if (!res.ok) return;
       const linkedIds = new Set(
@@ -819,16 +817,13 @@ export function ProductEditor({
           <div className="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-4">
             <h2 className="text-sm font-bold">Style variations</h2>
             <p className="mt-1 text-xs text-[var(--foreground)]/60">
-              {isDuoCase
-                ? "iPhone Duo ships Case Only, at the iPhone Case Only price. Grip and charm stay on the numbered iPhone line."
-                : isAirpodsCase
-                  ? "AirPods cases ship Case Only, Case + Charm and Charm Only (no grip). Prices match the phone-case Style table."
-                  : "Pick which add-ons this product ships with. The available styles update automatically."}
+              {isAirpodsCase
+                ? "AirPods cases ship Case Only, Case + Charm and Charm Only (no grip). Prices match the phone-case Style table."
+                : "Pick which add-ons this product ships with. The available styles update automatically."}
             </p>
 
-            {!isDuoCase && (
             <div className="mt-3 space-y-2">
-              {isIphoneCase && (
+              {phoneStyles && (
                 <Toggle
                   label="Includes grip"
                   checked={addons.hasGrip}
@@ -842,13 +837,12 @@ export function ProductEditor({
                 checked={addons.hasCharm}
                 onChange={(v) =>
                   setAddons({
-                    hasGrip: isIphoneCase ? addons.hasGrip : false,
+                    hasGrip: phoneStyles ? addons.hasGrip : false,
                     hasCharm: v,
                   })
                 }
               />
             </div>
-            )}
 
             <div className="mt-3 rounded-xl bg-[var(--muted)] p-2.5">
               <p className="mb-1 text-[11px] font-bold uppercase tracking-wide text-[var(--foreground)]/40">

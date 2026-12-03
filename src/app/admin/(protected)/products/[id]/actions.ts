@@ -52,7 +52,10 @@ import {
   type MotifFamilySlug,
 } from "@/lib/catalog/motifs";
 import { extractColorsFromImageUrl } from "@/lib/catalog/color-extract";
-import { offeredPriceValues } from "@/lib/catalog/offered-options";
+import {
+  normalizeOfferedPriceValues,
+  offeredPriceValues,
+} from "@/lib/catalog/offered-options";
 import { mediaTagAxisFor } from "@/lib/catalog/product-types";
 import { classifyStoredImageStyles } from "@/lib/catalog/style-tag-stored";
 import {
@@ -1062,6 +1065,7 @@ export type StyleDetectResult = {
  */
 export async function detectProductImageStyles(
   productId: number,
+  offeredOverride?: string[],
 ): Promise<StyleDetectResult> {
   const session = await requireAdmin(await headers());
   if (!session) {
@@ -1091,7 +1095,11 @@ export async function detectProductImageStyles(
     return { ok: false, message: "No photos to classify.", tags: {} };
   }
 
-  const offered = offeredPriceValues(product.productType, product.options);
+  const stored = offeredPriceValues(product.productType, product.options);
+  const requested = Array.isArray(offeredOverride)
+    ? normalizeOfferedPriceValues(product.productType, offeredOverride)
+    : [];
+  const offered = requested.length > 0 ? requested : stored;
   const classified = await classifyStoredImageStyles(product.images, {
     productType: product.productType,
     offeredStyles: offered,

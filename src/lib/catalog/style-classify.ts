@@ -3,8 +3,9 @@
  *
  * A photo shows one physical configuration. The vision model names that
  * configuration; {@link normalizeImageStyleTags} then collapses the answer
- * onto the styles this listing actually sells. iPhone cases can ship a grip;
- * AirPods cases never do. One shared classifier with a type-specific rubric
+ * onto the styles this listing actually sells. iPhone and iPhone Duo cases
+ * can ship a grip; AirPods cases never do. One shared classifier with a
+ * type-specific rubric
  * is how a phone-case prompt stopped tagging every AirPods photo as universal.
  *
  * Pure — safe to unit-test without a provider.

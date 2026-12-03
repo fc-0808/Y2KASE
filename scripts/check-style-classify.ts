@@ -77,11 +77,17 @@ test("a grip label from the model cannot stick to an AirPods photo", () => {
 
 test("iPhone listings still offer the six-style table", () => {
   assert.equal(styleClassifyKind("iphone_case"), "iphone");
+  assert.equal(styleClassifyKind("iphone_duo_case"), "iphone");
   assert.deepEqual(resolvedOfferedStyles("iphone_case"), [...STYLES]);
+  assert.deepEqual(resolvedOfferedStyles("iphone_duo_case"), [...STYLES]);
   const prompt = buildStyleClassifyPrompt({ productType: "iphone_case" });
   assert.ok(prompt.includes("Case + Grip + Charm"));
   assert.ok(prompt.includes("Grip Only"));
   assert.doesNotMatch(prompt, /AirPods \/ AirPods Pro CASE/);
+  const duo = buildStyleClassifyPrompt({ productType: "iphone_duo_case" });
+  assert.ok(duo.includes("Case + Grip + Charm"));
+  assert.ok(duo.includes("Case + Charm"));
+  assert.ok(duo.includes("Charm Only"));
 });
 
 test("an iPhone listing that dropped grip is prompted without grip styles", () => {

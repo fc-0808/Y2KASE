@@ -733,7 +733,7 @@ test("a saved brand resolves from the registry object, not the module copy", () 
 
 test("a runtime brand becomes classifiable", () => {
   try {
-    assert.equal(resolveBrandAssignment("Sumikko Gurashi", null).ok, false);
+    assert.equal(resolveBrandAssignment("Sumikko Gurashi", null).ok, true);
     installBrandRegistry([
       {
         id: "sumikko-gurashi",
@@ -799,8 +799,9 @@ test("a confirmed runtime brand is not flagged as misfiled", () => {
 
 test("the registry falls back to canon when nothing is installed", () => {
   resetBrandRegistry();
-  assert.equal(resolveBrandAssignment("Sumikko Gurashi", null).ok, false);
+  assert.equal(resolveBrandAssignment("Usahana", null).ok, false);
   assert.equal(resolveBrandAssignment("Hello Kitty", null).ok, true);
+  assert.equal(resolveBrandAssignment("Sumikko Gurashi", null).ok, true);
 });
 
 test("a runtime entry extends a built-in brand instead of replacing it", () => {
@@ -862,8 +863,9 @@ test("the merge never drops a canon brand", () => {
 test("canon entries are never deletable from the admin", () => {
   assert.equal(isBuiltInBrand("sanrio"), true);
   assert.equal(isBuiltInCharacter("hello-kitty"), true);
-  assert.equal(isBuiltInBrand("sumikko-gurashi"), false);
-  assert.equal(isBuiltInCharacter("shirokuma"), false);
+  assert.equal(isBuiltInBrand("sumikko-gurashi"), true);
+  assert.equal(isBuiltInCharacter("shirokuma"), true);
+  assert.equal(isBuiltInBrand("usahana"), false);
 });
 
 test("a brand name becomes a URL-safe slug, or is rejected", () => {
@@ -963,7 +965,14 @@ test("iPhone Duo is not a fit on a numbered iPhone case", () => {
   assert.equal(defaultModelFor([...IPHONE_MODELS]), "iPhone 18 Pro");
   assert.deepEqual(
     iphoneDuoCaseType.options.find((axis) => axis.role === "price")?.values,
-    ["Case Only"],
+    iphoneCaseType.options.find((axis) => axis.role === "price")?.values,
+  );
+  assert.equal(
+    iphoneDuoCaseType.getPriceFromOptions(
+      { [STYLE_OPTION_NAME]: "Case + Grip + Charm" },
+      "USD",
+    ),
+    getStylePrice("Case + Grip + Charm", "USD"),
   );
   assert.equal(
     iphoneDuoCaseType.getPriceFromOptions(
