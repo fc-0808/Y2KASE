@@ -295,7 +295,7 @@ export const products = pgTable(
     brandEvidence: jsonb("brand_evidence").$type<string[]>().notNull().default([]),
     /**
      * Product line for options/pricing. e.g. iphone_case | magnetic_grip |
-     * samsung_case | airpod_case | kindle_case | watch_band
+     * samsung_case | airpod_case | kindle_case | watch_band | sticker
      */
     productType: text("product_type").notNull().default("iphone_case"),
     /** Primary product video URL (R2). Shown on the PDP when set. */
@@ -387,6 +387,31 @@ export const products = pgTable(
     index("products_colors_gin_idx").using("gin", t.colors),
     index("products_motifs_gin_idx").using("gin", t.motifs),
   ],
+);
+
+/**
+ * Retired product handles.
+ *
+ * A listing's public URL moves when the handle names a different product than
+ * the title (a Cinnamoroll path on an Usahana case, a warehouse code, a
+ * design the title no longer describes). The row stores the old handle, not
+ * the destination: the redirect always follows `products.slug`, so a second
+ * rename cannot form a chain. Shopify and Google both want that one hop to
+ * be permanent. See `src/lib/catalog/product-handle.ts`.
+ */
+export const productSlugRedirects = pgTable(
+  "product_slug_redirects",
+  {
+    /** Old `/products/{slug}` segment. Never also a live `products.slug`. */
+    slug: text("slug").primaryKey(),
+    productId: integer("product_id")
+      .notNull()
+      .references(() => products.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [index("product_slug_redirects_product_idx").on(t.productId)],
 );
 
 /**
@@ -694,7 +719,7 @@ export const reviews = pgTable(
 /**
  * social_creatives — AI-generated marketing assets for the Social Studio.
  *
- * Each row is one generated image (gpt-image-1) + its platform-tailored caption
+ * Each row is one generated image plus its platform-tailored caption
  * and hashtags. Creatives move through a moderation lifecycle
  * (draft → approved → published / rejected) so a human reviews every asset
  * before it goes out — the brand-safe pattern top DTC teams use.
@@ -757,7 +782,7 @@ export const socialCreatives = pgTable(
     hashtags: text("hashtags").array().notNull().default([]),
     /** draft | approved | scheduled | published | rejected */
     status: text("status").notNull().default("draft"),
-    /** Image model used, e.g. "gpt-image-1". */
+    /** Image model used. New images use the Cursor image model. */
     model: text("model"),
     /** Approx generation cost in USD cents (for spend tracking). */
     costCents: integer("cost_cents"),
@@ -802,7 +827,7 @@ export const socialCreatives = pgTable(
 /**
  * social_jobs — generation queue for the Social Studio's batch factory.
  *
- * Batch generation can mean dozens of gpt-image-1 calls (~15s each), which far
+ * Batch generation can mean dozens of image calls, which far
  * exceeds a single request's lifetime. So we enqueue one job per
  * (product × preset) and let a cron worker drain the queue a few at a time —
  * the standard queue + worker pattern for long-running AI pipelines. A manual
@@ -1351,7 +1376,7 @@ export const blogPosts = pgTable(
     keyword: text("keyword"),
     /** ai | manual — provenance for auditing AI-authored content. */
     source: text("source").notNull().default("ai"),
-    /** Model used to author the copy, e.g. "gpt-4o-mini". */
+    /** Model used to author the copy. */
     model: text("model"),
     /** Manual reading-time override (minutes); computed from body when null. */
     readingMinutes: integer("reading_minutes"),

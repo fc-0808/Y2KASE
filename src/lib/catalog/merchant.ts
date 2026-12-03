@@ -6,6 +6,12 @@
  * product's currency, to every published destination, and drops it to zero
  * once the order clears the free-shipping threshold. The feed has to say
  * the same thing or the listing price will not match the product page.
+ *
+ * A product priced under the shipping minimum still publishes that flat
+ * rate. Merchant Center needs a shipping price or the listing is
+ * disapproved, and the feed cannot say "this piece only ships inside a
+ * larger order." Checkout refuses the order until the bag reaches the
+ * minimum.
  */
 import { SHIPPING, shippingQuote } from "@/lib/pricing";
 import {
@@ -64,6 +70,7 @@ const GOOGLE_PRODUCT_CATEGORY: Record<string, string> = {
   samsung_case: "267",
   pixel_case: "267",
   airpod_case: "505797",
+  sticker: "505281",
 };
 
 export function googleProductCategoryId(

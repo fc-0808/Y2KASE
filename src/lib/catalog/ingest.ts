@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import sharp from "sharp";
-import { eq, inArray } from "drizzle-orm";
+import { inArray } from "drizzle-orm";
 import type { S3Client } from "@aws-sdk/client-s3";
 import { db } from "@/lib/db";
 import {
@@ -21,7 +21,6 @@ import {
   generateProductCopy,
   classifyImageStyles,
   copyModelName,
-  slugify,
   verifyMagSafe,
   verifyProductGrip,
   type CopyTypeHint,
@@ -34,6 +33,11 @@ import {
   priceAxisFor,
 } from "@/lib/catalog/product-types";
 import { listingIp, repairListingTitle } from "@/lib/catalog/listing-title";
+import {
+  allocateProductHandle,
+  productHandleBase,
+} from "@/lib/catalog/product-handle";
+import { takenProductHandles } from "@/lib/catalog/product-slug";
 import {
   normalizeImageStyleTags,
   stylesForAddons,
@@ -219,17 +223,12 @@ async function assignCollections(
 }
 
 async function uniqueSlug(base: string): Promise<string> {
-  let slug = base || "product";
-  let n = 1;
-  while (true) {
-    const existing = await db.query.products.findFirst({
-      where: eq(products.slug, slug),
-      columns: { id: true },
-    });
-    if (!existing) return slug;
-    n += 1;
-    slug = `${base}-${n}`;
-  }
+  // Retired handles stay reserved. Reusing one would make its redirect point
+  // at a different product than the path still promises.
+  return allocateProductHandle(
+    productHandleBase(base || "product"),
+    await takenProductHandles(),
+  );
 }
 
 async function assertNotDuplicate(
@@ -533,9 +532,7 @@ export async function ingestProductFolder(
   }
 
   // 5. Insert product + children into Neon (draft unless the manifest publishes).
-  const slug = await uniqueSlug(
-    overrides.sku ? slugify(overrides.sku) : slugify(title),
-  );
+  const slug = await uniqueSlug(overrides.sku ?? title);
   // Tags come from three places with different levels of trust:
   //  - AI tags are already sanitised by the copy contract (English, no reserved
   //    `magsafe`, no device-model dumps);
@@ -619,9 +616,9 @@ export async function ingestProductFolder(
       characterName: brandClassification.character,
       brandConfidence: brandClassification.confidence,
       brandEvidence: brandClassification.evidence,
-      // The model that authored the copy — this column is how we audited which
-      // ingest run produced which listing.
-      aiModel: copyModelName(),
+      // Null when the listing.json title and description were pinned, so ingest
+      // does not ask a vision model to name the product.
+      aiModel: copy ? copyModelName() : null,
     })
     .returning({ id: products.id });
 

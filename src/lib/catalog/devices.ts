@@ -40,14 +40,47 @@ export type DeviceNode = {
   catalogLabel?: string;
 };
 
+/**
+ * Where a family lives in the URL.
+ *
+ * `devices` is compatibility: iPhone, AirPods, a grip that snaps to a phone.
+ * `stationery` is everything that is not a device fit — sticker sheets now,
+ * notebooks and pens when they arrive. CASETiFY keeps the same split
+ * (`/iphone-cases` versus `/accessory`). A notebook must not inherit `/devices`.
+ */
+export type BrowseRoot = "devices" | "stationery";
+
 /** A brand grouping of devices, e.g. "Apple", "Samsung". */
 export type DeviceFamily = {
   id: string;
   label: string;
   /** Emoji/logo glyph for the family header. */
   icon: string;
+  /** Public URL prefix. Omitted families stay under `/devices`. */
+  browseRoot?: BrowseRoot;
   devices: DeviceNode[];
 };
+
+/** Department home for goods that are not a phone, tablet or earbud fit. */
+export const STATIONERY_PATH = "/stationery";
+
+/**
+ * Lines the stationery shop will carry before they have a product type.
+ * A real line replaces the row with a {@link DeviceNode} on the stationery
+ * family, the way stickers already work.
+ */
+export const STATIONERY_NEXT = [
+  {
+    id: "notebooks",
+    label: "Notebooks",
+    detail: "Character notebooks, for the same shop as the sticker sheets.",
+  },
+  {
+    id: "pens",
+    label: "Pens",
+    detail: "Pens and other small desk pieces, beside the notebooks.",
+  },
+] as const;
 
 export const DEVICE_FAMILIES: DeviceFamily[] = [
   {
@@ -164,6 +197,22 @@ export const DEVICE_FAMILIES: DeviceFamily[] = [
       },
     ],
   },
+  {
+    id: "stationery",
+    label: "Stationery",
+    icon: "",
+    browseRoot: "stationery",
+    devices: [
+      {
+        id: "stickers",
+        label: "Stickers",
+        catalogLabel: "Stickers",
+        productTypes: ["sticker"],
+        icon: "🎀",
+        landingWhileEmpty: true,
+      },
+    ],
+  },
 ];
 
 const DEVICE_BY_ID = new Map<string, DeviceNode>(
@@ -187,6 +236,16 @@ const FAMILY_OF_TYPE = new Map<string, DeviceFamily>(
     f.devices.flatMap((d) => d.productTypes.map((t) => [t, f] as const)),
   ),
 );
+
+/** URL prefix for a device. Phone fit stays `/devices`; stationery does not. */
+export function browseRootOf(device: DeviceNode): BrowseRoot {
+  return FAMILY_OF_DEVICE.get(device.id)?.browseRoot ?? "devices";
+}
+
+/** Canonical landing path, e.g. `/devices/iphone` or `/stationery/stickers`. */
+export function deviceBrowsePath(device: DeviceNode): string {
+  return `/${browseRootOf(device)}/${device.id}`;
+}
 
 /** Look up a device node by its slug. */
 export function findDevice(id: string): DeviceNode | undefined {
@@ -247,7 +306,9 @@ export function deviceLabel(id: string): string {
  */
 export function deviceCatalogLabel(device: DeviceNode): string {
   if (device.catalogLabel) return device.catalogLabel;
-  if (device.id === "apple-accessories") return device.label;
+  if (device.id === "apple-accessories" || device.id === "stickers") {
+    return device.label;
+  }
   return `${device.label} cases`;
 }
 
@@ -288,11 +349,12 @@ export function deviceBrowseHref(
   device: DeviceNode,
   stocked?: Record<string, number>,
 ): string {
+  const landing = deviceBrowsePath(device);
   if (device.landingWhileEmpty && !device.comingSoon) {
-    return `/devices/${device.id}`;
+    return landing;
   }
   return deviceIsLive(device, stocked)
-    ? `/devices/${device.id}`
+    ? landing
     : `/products?device=${device.id}`;
 }
 

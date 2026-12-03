@@ -49,14 +49,6 @@ const MAX_CLASSIFY_IMAGES = 4;
 const WEBP_WIDTH = 1024;
 const WEBP_QUALITY = 75;
 
-function requireAnyEnv(...names: string[]): string {
-  for (const name of names) {
-    const v = process.env[name];
-    if (v) return v;
-  }
-  throw new Error(`Missing required env var: one of ${names.join(" / ")}`);
-}
-
 function parseArgs(): {
   dir: string;
   dest: string;
@@ -182,7 +174,6 @@ type Classified = {
 };
 
 async function main() {
-  requireAnyEnv("VISION_API_KEY", "OPENAI_API_KEY");
 
   const { dir, dest, apply, includeRejected } = parseArgs();
   const resolvedDir = path.resolve(dir);

@@ -16,7 +16,10 @@
  * off the title. AirPods, iPhone Duo, and other lines never borrow the
  * iPhone 18 phrase.
  *
- * Google's limit is 150 characters. The store name stays in `g:brand`.
+ * Google's limit is 150 characters, and that full string is what Shopping and
+ * AI answers match. Shoppers see about the first 70, so the character and the
+ * current iPhone stay in front and the design words follow. The store name
+ * stays in `g:brand`.
  */
 
 import { BRAND_KNOWLEDGE } from "@/lib/catalog/brands";
@@ -161,6 +164,7 @@ function deviceFor(productType: string, iphone: string | null): string | null {
 function nounFor(productType: string): string | null {
   if (productType === "magnetic_grip") return "Magnetic Grip";
   if (productType === "watch_band") return "Watch Band";
+  if (productType === "sticker") return "Sticker Sheet";
   if (productType === "apple_accessory") return null;
   return "Case";
 }
@@ -276,7 +280,7 @@ function distinctiveWords(
     if (STOP.has(key) || used.has(key) || /^\d+$/.test(key)) continue;
     used.add(key);
     out.push(presentToken(token));
-    if (out.length === 3) break;
+    if (out.length === 6) break;
   }
   return out;
 }

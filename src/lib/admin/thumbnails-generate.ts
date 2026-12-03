@@ -23,9 +23,17 @@ import {
 import { classifyThumbnailSuitability, type ThumbnailScore } from "@/lib/ai";
 import { normalizeThumbnail } from "@/lib/catalog/normalize-thumbnail";
 import {
+  DUO_PROPOSAL_REASON,
+  frameDuoCase,
+} from "@/lib/catalog/duo-thumbnail";
+import {
   removeHandsOnWhite,
   removeBackgroundKie,
   NoUsableReferencesError,
+  cleanupSubjectForProductType,
+  thumbnailBriefFor,
+  type CleanupMode,
+  type CleanupSubject,
 } from "@/lib/catalog/ai-cleanup";
 import { findLocalFrame } from "@/lib/catalog/thumbnail-framing";
 import {
@@ -45,15 +53,37 @@ const CONCURRENCY = (() => {
   return Number.isFinite(v) && v >= 1 && v <= 16 ? Math.floor(v) : 5;
 })();
 
-/** Normalize a product into a final square thumbnail buffer: Nano Banana Pro
- *  (KIE) removes background/hands → white using ALL provided images as design
- *  references (first = primary), then Sharp trims and centers. No Photoroom. */
+/** Normalize a product into a final thumbnail buffer. Cleanup uses the
+ *  Cursor image model and `thumbnailBriefFor` — a magnetic ring grip in the
+ *  center of the back is folded flat, not opened as a stand — then Sharp
+ *  trims and centers. */
 async function buildThumbnail(
   imageUrls: string[],
-  mode: "hand" | "artifact" = "hand",
+  mode: CleanupMode = "hand",
+  subject: CleanupSubject = "phone_case",
 ): Promise<Buffer> {
-  const cleaned = await removeHandsOnWhite(imageUrls, mode);
+  if (!thumbnailBriefFor(subject)) {
+    throw new Error("Missing thumbnail brief.");
+  }
+  const cleaned = await removeHandsOnWhite(imageUrls, mode, subject);
   return normalizeThumbnail(cleaned);
+}
+
+/** The straight front shot. Angle photos are how Duo cases got redrawn as tall phones.
+ *  This studio front often leaves the magnetic grip off and shows only the
+ *  printed circle. Generation still receives every product photo as a
+ *  reference. A grip that appears in any of them belongs on the thumbnail,
+ *  centered and folded flat. */
+function pickDuoFront<T extends { url: string }>(images: readonly T[]): T | undefined {
+  return images.find((image) => image.url.includes("variant-front")) ?? images[0];
+}
+
+/** Gallery photo most likely to show the magnetic grip attached. Studio
+ *  variant shots are the ones that omit it. */
+function pickDuoGripPhoto<T extends { url: string }>(
+  images: readonly T[],
+): T | undefined {
+  return images.find((image) => !image.url.includes("variant-"));
 }
 
 /** All product image URLs with `primaryId` first (the primary framing
@@ -106,6 +136,45 @@ function pickSourceImage<T extends { id: number; position: number }>(
   return images[0];
 }
 
+/**
+ * Duo cases are framed from the straight front photo: strap off, camera at
+ * the top, one shared scale. They are not redrawn as tall iPhones.
+ */
+async function storeDuoFrame(
+  product: {
+    id: number;
+    slug: string;
+    title: string;
+    images: { id: number; url: string }[];
+  },
+  r2: ReturnType<typeof makeR2Client>,
+  bucket: string,
+): Promise<ProductOutcome> {
+  const front = pickDuoFront(product.images) ?? pickDuoGripPhoto(product.images);
+  if (!front) throw new Error("No front photo for this Duo case.");
+  const loaded = await loadImage(front.url);
+  const framed = await frameDuoCase(loaded.bytes);
+  const key = `products/${sanitise(product.slug)}/thumbnail-proposal-${Date.now()}.webp`;
+  const proposalUrl = await uploadWebpToR2(r2, bucket, key, framed.image);
+  await upsertProposal(product.id, {
+    status: "proposed",
+    proposalUrl,
+    sourceImageId: front.id,
+    score: 0.95,
+    category: "clean_product",
+    reason: DUO_PROPOSAL_REASON,
+  });
+  return {
+    productId: product.id,
+    title: product.title,
+    ok: true,
+    status: "proposed",
+    engine: "local",
+    message: DUO_PROPOSAL_REASON,
+    proposalUrl,
+  };
+}
+
 function upsertProposal(
   productId: number,
   patch: Parameters<typeof saveProposalPreview>[1],
@@ -128,7 +197,7 @@ export type GenerateResult = {
   flagged: number;
   /** Proposals framed from a clean white shot, with no image-model call. */
   local: number;
-  /** Proposals that paid for Nano Banana Pro (or the configured fallback). */
+  /** Proposals that paid for the Cursor image model (or the configured fallback). */
   generative: number;
   products: GeneratedThumbnail[];
 };
@@ -143,7 +212,7 @@ type ProductOutcome = GeneratedThumbnail & {
  *
  *  Clean product shots on flat paper white are framed locally (Sharp only).
  *  Everything else — hands, props, scenes, tinted backdrops, a vision miss —
- *  still goes through Nano Banana Pro. `previousReason` is the row's current
+ *  still goes through the Cursor image model. `previousReason` is the row's current
  *  failure text, so a retry can count attempts without another read. */
 async function processProduct(
   id: number,
@@ -153,7 +222,7 @@ async function processProduct(
 ): Promise<ProductOutcome> {
   const product = await db.query.products.findFirst({
     where: eq(products.id, id),
-    columns: { id: true, slug: true, title: true },
+    columns: { id: true, slug: true, title: true, productType: true },
     with: {
       images: {
         columns: { id: true, url: true, altText: true, position: true },
@@ -181,6 +250,10 @@ async function processProduct(
   }
 
   try {
+    if (product.productType === "iphone_duo_case") {
+      return await storeDuoFrame(product, r2, bucket);
+    }
+
     const scores = await classifyThumbnailSuitability(
       product.images.map((img) => ({
         filename: String(img.id),
@@ -189,7 +262,7 @@ async function processProduct(
     );
 
     // The winning score picks the primary reference when we do have to
-    // generate. It does not, by itself, authorize a Nano Banana Pro call.
+    // generate. It does not, by itself, authorize a the Cursor image model call.
     let best = product.images[0];
     let bestScore = scores[String(best.id)] ?? UNSCORED;
     for (const img of product.images) {
@@ -213,6 +286,7 @@ async function processProduct(
     let sourceId = best.id;
     let sourceScore = bestScore;
     let reason = bestScore.reason;
+    const subject = cleanupSubjectForProductType(product.productType);
 
     if (local) {
       try {
@@ -228,6 +302,7 @@ async function processProduct(
         normalized = await buildThumbnail(
           orderedImageUrls(product.images, best.id),
           "hand",
+          subject,
         );
         engine = "generative";
       }
@@ -235,6 +310,7 @@ async function processProduct(
       normalized = await buildThumbnail(
         orderedImageUrls(product.images, best.id),
         "hand",
+        subject,
       );
       engine = "generative";
     }
@@ -388,7 +464,7 @@ export async function regenerateProposalWithAiCleanup(
 ): Promise<{ ok: boolean; message: string }> {
   const product = await db.query.products.findFirst({
     where: eq(products.id, productId),
-    columns: { id: true, slug: true },
+    columns: { id: true, slug: true, productType: true },
     with: {
       images: {
         columns: { id: true, url: true, position: true },
@@ -404,43 +480,54 @@ export async function regenerateProposalWithAiCleanup(
     where: eq(thumbnailProposals.productId, productId),
     columns: { sourceImageId: true, score: true },
   });
-  const source = pickSourceImage(product.images, existing?.sourceImageId);
+  const duo = product.productType === "iphone_duo_case";
+  const source = duo
+    ? (pickDuoFront(product.images) ?? pickDuoGripPhoto(product.images))
+    : pickSourceImage(product.images, existing?.sourceImageId);
   if (!source) return { ok: false, message: "No source image found." };
 
   const bucket = process.env.R2_BUCKET_NAME;
   if (!bucket) throw new Error("R2_BUCKET_NAME is not set.");
 
-  // Nano Banana Pro removes hand/props/background → white, using ALL of the
-  // product's photos as references (source first) for design accuracy, then
-  // Sharp trims + centers for consistent framing. No Photoroom.
-  //
-  // A failure here leaves the existing row alone on purpose: the operator asked
-  // to rebuild one thumbnail, and demoting a live one because a provider call
-  // failed would lose work. The reason is returned instead, for the toast.
+  // Duo cases are cut from the front photo so the shape stays square and the
+  // camera stays at the top. That front often has no grip. DUO_THUMBNAIL_BRIEF
+  // requires every product photo as a reference, and a grip shown in any of
+  // them stays centered and folded flat. Other products still go through
+  // cleanup, then Sharp centers them. A failure leaves the existing row alone: the operator
+  // asked to rebuild one thumbnail, and demoting it because a call failed
+  // would lose work. The reason is returned instead, for the toast.
   let normalized: Buffer;
+  let reason = "AI hand-removal applied — review the reconstructed product.";
   try {
-    normalized = await buildThumbnail(
-      orderedImageUrls(product.images, source.id),
-      mode,
-    );
+    if (duo) {
+      const loaded = await loadImage(source.url);
+      normalized = (await frameDuoCase(loaded.bytes)).image;
+      reason = DUO_PROPOSAL_REASON;
+    } else {
+      normalized = await buildThumbnail(
+        orderedImageUrls(product.images, source.id),
+        mode,
+        cleanupSubjectForProductType(product.productType),
+      );
+    }
   } catch (err) {
     return { ok: false, message: failureReason(err) };
   }
 
   const r2 = makeR2Client();
-  const key = `products/${sanitise(product.slug)}/thumbnail-cleaned-${Date.now()}.webp`;
+  const key = `products/${sanitise(product.slug)}/thumbnail-${duo ? "proposal" : "cleaned"}-${Date.now()}.webp`;
   const proposalUrl = await uploadWebpToR2(r2, bucket, key, normalized);
 
   await upsertProposal(productId, {
     status: "proposed",
     proposalUrl,
     sourceImageId: source.id,
-    score: existing?.score != null ? Number(existing.score) : null,
+    score: duo ? 0.95 : existing?.score != null ? Number(existing.score) : null,
     category: "clean_product",
-    reason: "AI hand-removal applied — review the reconstructed product.",
+    reason,
   });
 
-  return { ok: true, message: "AI hand-removal applied." };
+  return { ok: true, message: reason };
 }
 
 /**

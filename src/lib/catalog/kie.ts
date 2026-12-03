@@ -1,5 +1,5 @@
 /**
- * The KIE gateway transport — Nano Banana Pro, Recraft and friends.
+ * Image-gateway transport. New images use the Cursor image model.
  *
  * KIE models image work as an async job: `createTask` returns a task id, you
  * poll `recordInfo` until it flips to `success`, then download the result URL it
@@ -54,9 +54,9 @@ export class KieError extends Error {
 }
 
 export function requireKieApiKey(): string {
-  const key = process.env.KIE_API_KEY;
-  if (!key) throw new KieError("KIE_API_KEY is not set.");
-  return key;
+  throw new KieError(
+    "Image generation uses the Cursor image model. External image models and API keys are not used.",
+  );
 }
 
 /**

@@ -13,7 +13,7 @@
  */
 
 import { useEffect, useId, useRef, useState } from "react";
-import { deviceFilterLabel } from "@/lib/catalog/devices";
+import { browseRootOf, deviceFilterLabel } from "@/lib/catalog/devices";
 import type { CatalogFilterModel } from "./use-catalog-filters";
 import { FacetPanel, FacetTrigger, OptionRow } from "./facet-ui";
 import { DeviceGlyph } from "@/components/brand/DeviceGlyph";
@@ -27,6 +27,7 @@ export function CatalogFilters({ model }: { model: CatalogFilterModel }) {
     isPending,
     deviceFacetVisible,
     deviceTriggerLabel,
+    mixesLines,
     deviceOptions,
     deviceTotal,
     deviceCounts,
@@ -60,7 +61,7 @@ export function CatalogFilters({ model }: { model: CatalogFilterModel }) {
       ref={rootRef}
       className="relative hidden shrink-0 lg:block"
       role="group"
-      aria-label="Filter by device"
+      aria-label={mixesLines ? "Filter by category" : "Filter by device"}
     >
       <FacetTrigger
         panelId={panelId}
@@ -72,11 +73,11 @@ export function CatalogFilters({ model }: { model: CatalogFilterModel }) {
       {open && (
         <FacetPanel id={panelId} busy={isPending}>
           <fieldset>
-            <legend className="sr-only">Device</legend>
+            <legend className="sr-only">{mixesLines ? "Category" : "Device"}</legend>
             <OptionRow
               type="radio"
               name={`${panelId}-device`}
-              label="All devices"
+              label={mixesLines ? "All" : "All devices"}
               count={deviceTotal}
               checked={params.device === undefined}
               onSelect={() => {
@@ -84,24 +85,35 @@ export function CatalogFilters({ model }: { model: CatalogFilterModel }) {
                 selectDevice(undefined);
               }}
             />
-            {deviceOptions.map((device) => {
+            {deviceOptions.map((device, index) => {
               const count = deviceCounts[device.id] ?? 0;
               const checked = params.device === device.id;
+              const stationery = browseRootOf(device) === "stationery";
+              const previous = index > 0 ? deviceOptions[index - 1] : undefined;
+              const heading =
+                stationery &&
+                (!previous || browseRootOf(previous) !== "stationery");
               return (
-                <OptionRow
-                  key={device.id}
-                  type="radio"
-                  name={`${panelId}-device`}
-                  label={deviceFilterLabel(device.id)}
-                  count={count}
-                  checked={checked}
-                  disabled={count === 0 && !checked}
-                  onSelect={() => {
-                    setOpen(false);
-                    selectDevice(device.id);
-                  }}
-                  swatch={<DeviceGlyph id={device.id} fallback={device.icon} />}
-                />
+                <div key={device.id}>
+                  {heading && (
+                    <p className="px-3 pb-1 pt-3 text-[10px] font-bold uppercase tracking-wide text-[var(--foreground)]/45">
+                      Stationery
+                    </p>
+                  )}
+                  <OptionRow
+                    type="radio"
+                    name={`${panelId}-device`}
+                    label={deviceFilterLabel(device.id)}
+                    count={count}
+                    checked={checked}
+                    disabled={count === 0 && !checked}
+                    onSelect={() => {
+                      setOpen(false);
+                      selectDevice(device.id);
+                    }}
+                    swatch={<DeviceGlyph id={device.id} fallback={device.icon} />}
+                  />
+                </div>
               );
             })}
           </fieldset>

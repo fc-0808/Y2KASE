@@ -1,7 +1,11 @@
 import Link from "next/link";
 import { BadgeCheck, Hand, RotateCcw, Truck } from "lucide-react";
 import { PURCHASE_ASSURANCE } from "@/lib/reviews/assurance";
-import { formatShippingFlat, formatShippingThreshold } from "@/lib/pricing";
+import {
+  formatOrderMinimum,
+  formatShippingFlat,
+  formatShippingThreshold,
+} from "@/lib/pricing";
 
 /**
  * Homepage trust row, plus the short facts under the buy button.
@@ -27,7 +31,7 @@ export function PurchaseAssurance({
           {
             title: `Free shipping over ${formatShippingThreshold()}`,
             href: PURCHASE_ASSURANCE.shipping.href,
-            detail: `${formatShippingFlat()} standard shipping on smaller orders. Tracked worldwide.`,
+            detail: `${formatShippingFlat()} standard shipping under ${formatShippingThreshold()}. Orders ship from ${formatOrderMinimum()}. Tracked worldwide.`,
             icon: Truck,
           },
           {

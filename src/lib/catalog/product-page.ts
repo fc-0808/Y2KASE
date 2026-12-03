@@ -44,6 +44,29 @@ export function liveProductPageHref(slug: string): string {
 }
 
 /**
+ * The live PDP plus the request's query string.
+ *
+ * A moved handle redirects with `permanentRedirect`, which does not keep the
+ * original query. Review invites (`?review=`) and campaign parameters have to
+ * be copied onto the new address or the link that used the old URL breaks.
+ */
+export function liveProductPageHrefWithSearch(
+  slug: string,
+  search: Record<string, string | string[] | undefined>,
+): string {
+  const href = liveProductPageHref(slug);
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(search)) {
+    if (typeof value === "string") params.append(key, value);
+    else if (Array.isArray(value)) {
+      for (const item of value) params.append(key, item);
+    }
+  }
+  const qs = params.toString();
+  return qs ? `${href}?${qs}` : href;
+}
+
+/**
  * Authenticated, noindex preview of the shopper PDP. Never share this URL
  * publicly — `/admin` is robots-disallowed and session-gated, but it still
  * identifies an unpublished listing.

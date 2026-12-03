@@ -35,6 +35,7 @@ function inferProductType(title: string): string {
   if (/\bduo\b/i.test(title)) return "iphone_duo_case";
   if (/\bgalaxy\b/i.test(title)) return "samsung_case";
   if (/\bgrip\b/i.test(title) && !/\bcase\b/i.test(title)) return "magnetic_grip";
+  if (/\bsticker/i.test(title)) return "sticker";
   return "iphone_case";
 }
 

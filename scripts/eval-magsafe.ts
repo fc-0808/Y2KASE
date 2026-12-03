@@ -108,7 +108,7 @@ async function main() {
 
   console.log(
     `\nMagSafe verifier evaluation — ${FIXTURES.length} labelled products` +
-      `${runs > 1 ? `, ${runs} runs each` : ""}, model ${process.env.OPENAI_VISION_MODEL ?? "qwen/qwen3.8-flash"}\n`,
+      `${runs > 1 ? `, ${runs} runs each` : ""}, Cursor image model\n`,
   );
 
   // Graded on the routing decision, not the raw boolean, because that is what

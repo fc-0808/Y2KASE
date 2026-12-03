@@ -5,9 +5,13 @@ import { notFound, redirect } from "next/navigation";
 import { ChevronRight } from "lucide-react";
 import {
   DEVICE_FAMILIES,
+  STATIONERY_PATH,
+  browseRootOf,
+  deviceBrowsePath,
   deviceCatalogLabel,
   deviceOffersMagSafe,
   findDevice,
+  type BrowseRoot,
 } from "@/lib/catalog/devices";
 import { isColorFamilySlug } from "@/lib/catalog/colors";
 import { isMotifFamilySlug } from "@/lib/catalog/motifs";
@@ -55,32 +59,33 @@ export const dynamic = "force-dynamic";
 // false`. Combined with force-dynamic it does not write ISR for each device.
 export const dynamicParams = false;
 
-/** Merchandised devices get a generated route; stock is checked at request. */
-function merchandisedDeviceIds(): string[] {
-  return DEVICE_FAMILIES.flatMap((f) => f.devices)
-    .filter((d) => !d.comingSoon)
-    .map((d) => d.id);
+/** Merchandised lines for one URL prefix. Stock is checked at request. */
+export function browseStaticParams(root: BrowseRoot): { slug: string }[] {
+  return DEVICE_FAMILIES.flatMap((family) =>
+    (family.browseRoot ?? "devices") === root
+      ? family.devices.filter((device) => !device.comingSoon)
+      : [],
+  ).map((device) => ({ slug: device.id }));
 }
 
 export function generateStaticParams() {
-  return merchandisedDeviceIds().map((slug) => ({ slug }));
+  return browseStaticParams("devices");
 }
 
-export async function generateMetadata({
-  params,
-  searchParams,
-}: {
-  params: Promise<{ slug: string }>;
-  searchParams: Promise<CatalogSearchParams>;
-}): Promise<Metadata> {
+export async function browseMetadata(
+  expectedRoot: BrowseRoot,
+  params: Promise<{ slug: string }>,
+  searchParams: Promise<CatalogSearchParams>,
+): Promise<Metadata> {
   const { slug } = await params;
   const device = findDevice(slug);
   if (!device || device.comingSoon) notFound();
+  if (browseRootOf(device) !== expectedRoot) redirect(deviceBrowsePath(device));
   const seo = deviceSeo(slug, device.label);
   const metadata = catalogPageMetadata({
     title: seo.heading,
     description: seo.intro,
-    params: parseCatalogParams(await searchParams, `/devices/${slug}`),
+    params: parseCatalogParams(await searchParams, deviceBrowsePath(device)),
     openGraphImage: null,
   });
   // An empty Duo landing is a real section, and it must not be indexed
@@ -96,16 +101,29 @@ export async function generateMetadata({
   return metadata;
 }
 
-export default async function DeviceLandingPage({
+export async function generateMetadata({
   params,
   searchParams,
 }: {
+  params: Promise<{ slug: string }>;
+  searchParams: Promise<CatalogSearchParams>;
+}): Promise<Metadata> {
+  return browseMetadata("devices", params, searchParams);
+}
+
+export async function BrowseLanding({
+  expectedRoot,
+  params,
+  searchParams,
+}: {
+  expectedRoot: BrowseRoot;
   params: Promise<{ slug: string }>;
   searchParams: Promise<CatalogSearchParams>;
 }) {
   const { slug } = await params;
   const device = findDevice(slug);
   if (!device || device.comingSoon) notFound();
+  if (browseRootOf(device) !== expectedRoot) redirect(deviceBrowsePath(device));
 
   return (
     <Suspense fallback={<CatalogIdentityLandingSkeleton />}>
@@ -118,6 +136,22 @@ export default async function DeviceLandingPage({
   );
 }
 
+export default function DeviceLandingPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ slug: string }>;
+  searchParams: Promise<CatalogSearchParams>;
+}) {
+  return (
+    <BrowseLanding
+      expectedRoot="devices"
+      params={params}
+      searchParams={searchParams}
+    />
+  );
+}
+
 async function DeviceLandingContent({
   slug,
   device,
@@ -127,9 +161,22 @@ async function DeviceLandingContent({
   device: NonNullable<ReturnType<typeof findDevice>>;
   searchParams: Promise<CatalogSearchParams>;
 }) {
-  const basePath = `/devices/${slug}`;
+  const basePath = deviceBrowsePath(device);
+  const root = browseRootOf(device);
   const seo = deviceSeo(slug, device.label);
   const catalogLabel = deviceCatalogLabel(device);
+  const crumbs =
+    root === "stationery"
+      ? [
+          { name: "Home", url: "/" },
+          { name: "Stationery", url: STATIONERY_PATH },
+          { name: seo.heading, url: basePath },
+        ]
+      : [
+          { name: "Home", url: "/" },
+          { name: "Shop", url: "/products" },
+          { name: seo.heading, url: basePath },
+        ];
 
   // The brand vocabulary is resolved from the same cached collection tree the
   // site header already awaited this render, so offering the full faceted
@@ -232,11 +279,7 @@ async function DeviceLandingContent({
     <div className="mx-auto w-full max-w-[1800px] px-4 pb-4 sm:px-6 sm:pb-6">
       <JsonLd
         data={[
-          breadcrumbJsonLd([
-            { name: "Home", url: "/" },
-            { name: "Shop", url: "/products" },
-            { name: seo.heading, url: basePath },
-          ]),
+          breadcrumbJsonLd(crumbs),
           ...(indexable && total > 0
             ? [
                 collectionPageJsonLd({
@@ -263,20 +306,28 @@ async function DeviceLandingContent({
           aria-label="Breadcrumb"
           className="flex flex-wrap items-center gap-1 text-xs text-[var(--foreground)]/55"
         >
-          <Link href="/" className="hover:text-[var(--primary)]">
-            Home
-          </Link>
-          <ChevronRight aria-hidden className="h-3.5 w-3.5 shrink-0" />
-          <Link href="/products" className="hover:text-[var(--primary)]">
-            Shop
-          </Link>
-          <ChevronRight aria-hidden className="h-3.5 w-3.5 shrink-0" />
-          <span
-            aria-current="page"
-            className="font-semibold text-[var(--foreground)]"
-          >
-            {seo.heading}
-          </span>
+          {crumbs.map((crumb, index) => {
+            const last = index === crumbs.length - 1;
+            return (
+              <span key={crumb.url} className="contents">
+                {index > 0 && (
+                  <ChevronRight aria-hidden className="h-3.5 w-3.5 shrink-0" />
+                )}
+                {last ? (
+                  <span
+                    aria-current="page"
+                    className="font-semibold text-[var(--foreground)]"
+                  >
+                    {crumb.name}
+                  </span>
+                ) : (
+                  <Link href={crumb.url} className="hover:text-[var(--primary)]">
+                    {crumb.name}
+                  </Link>
+                )}
+              </span>
+            );
+          })}
         </nav>
         <h1 className="mt-2 text-2xl font-black leading-none tracking-tight sm:text-3xl">
           {seo.heading}

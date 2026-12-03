@@ -1,4 +1,4 @@
-import { getProductBySlug } from "@/lib/products";
+import { getPublicProductByHandle } from "@/lib/catalog/product-slug";
 import { formatPrice } from "@/lib/utils";
 import { renderOgImage, OG_SIZE, OG_CONTENT_TYPE } from "@/lib/og";
 
@@ -15,7 +15,7 @@ export default async function Image({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const product = await getProductBySlug(slug).catch(() => null);
+  const product = await getPublicProductByHandle(slug).catch(() => null);
 
   if (!product) {
     return renderOgImage({ eyebrow: "Y2KASE", title: "Kawaii & Y2K Phone Cases" });

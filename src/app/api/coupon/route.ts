@@ -8,6 +8,7 @@
  * charge is always recomputed in /api/checkout from the server-priced cart.
  */
 import { NextResponse, type NextRequest } from "next/server";
+import { singleUseCouponBlock } from "@/lib/coupons/single-use";
 import { resolveLocalCoupon } from "@/lib/promotions";
 
 export const runtime = "nodejs";
@@ -39,6 +40,21 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({
       valid: false,
       error: `Spend $${(coupon.minSubtotalCents / 100).toFixed(2)} to use this code.`,
+    });
+  }
+
+  const used = await singleUseCouponBlock(coupon.code);
+  if (used) {
+    return NextResponse.json({ valid: false, error: used });
+  }
+
+  if (coupon.scope === "one-unit") {
+    return NextResponse.json({
+      valid: true,
+      code: coupon.code,
+      label: coupon.label,
+      scope: coupon.scope,
+      discountCents: null,
     });
   }
 

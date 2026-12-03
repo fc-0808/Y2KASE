@@ -24,7 +24,7 @@ import {
   SHIPPING_COVERAGE_SUMMARY,
   SHIPPING_ESTIMATE_SUMMARY,
 } from "@/lib/shipping";
-import { IPHONE_FIT } from "@/lib/pricing";
+import { formatOrderMinimum, IPHONE_FIT } from "@/lib/pricing";
 import { AIRPODS_SHARED_FIT_NOTE } from "@/lib/catalog/airpods";
 
 export type SupportTopic = {
@@ -49,7 +49,7 @@ export const SUPPORT_TOPICS: SupportTopic[] = [
     id: "shipping",
     icon: Truck,
     question: "How long does shipping take?",
-    answer: `${SHIPPING_COVERAGE_SUMMARY} ${SHIPPING_ESTIMATE_SUMMARY}`,
+    answer: `${SHIPPING_COVERAGE_SUMMARY} ${SHIPPING_ESTIMATE_SUMMARY} Orders ship from ${formatOrderMinimum()}, before shipping.`,
     link: { label: "Shipping policy", href: "/policies/shipping-policy" },
   },
   {

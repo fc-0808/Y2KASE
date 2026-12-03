@@ -13,7 +13,7 @@
  *  1. In-body figures — free and instant. Re-reads the product links already in
  *     each article and attaches those products' real catalog photos.
  *
- *  2. Hero covers (`--covers`) — one Nano Banana Pro job per post, polled for up
+ *  2. Hero covers (`--covers`) — one the Cursor image model job per post, polled for up
  *     to 150s. Posts written before hero generation was grounded show a
  *     plausible but fictional case; regenerating with the article's own product
  *     photos as references replaces it with the real thing. Skips posts whose
@@ -58,7 +58,7 @@ async function main() {
 
   if (withCovers && !isCoverGenConfigured()) {
     throw new Error(
-      "--covers needs KIE_API_KEY and R2_BUCKET_NAME in .env.local.",
+      "Blog covers use a catalog photo. New images use the Cursor image model.",
     );
   }
 

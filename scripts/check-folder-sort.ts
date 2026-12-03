@@ -207,6 +207,7 @@ test("every non-iPhone type has a destination folder", () => {
     "watch_band",
     "apple_accessory",
     "magnetic_grip",
+    "sticker",
   ]) {
     assert.ok(TYPE_DESTINATION[id], `${id} missing from TYPE_DESTINATION`);
   }
@@ -301,7 +302,7 @@ test("merge fills productType and collections without wiping a human title", () 
     { title: "Keep this", productType: "airpod_case", collections: ["kawaii"] },
     plan,
     buildClassificationRecord({
-      model: "qwen/qwen3.8-flash",
+      model: "cursor",
       plan,
       verdict: helloKitty(),
       imageHashes: ["abc"],
@@ -326,7 +327,7 @@ test("merge writes productType when the listing did not pin one", () => {
     null,
     plan,
     buildClassificationRecord({
-      model: "qwen/qwen3.8-flash",
+      model: "cursor",
       plan,
       verdict: helloKitty(),
       imageHashes: ["abc"],
@@ -343,7 +344,7 @@ test("parseClassificationRecord rejects a stale or truncated sidecar", () => {
     sourceLeaf: "bow",
   });
   const record = buildClassificationRecord({
-    model: "qwen/qwen3.8-flash",
+    model: "cursor",
     plan,
     verdict: helloKitty(),
     imageHashes: ["aa", "bb"],
@@ -361,7 +362,7 @@ test("unchanged classification is a no-op only when hashes and path both match",
     sourceLeaf: "bow",
   });
   const record = buildClassificationRecord({
-    model: "qwen/qwen3.8-flash",
+    model: "cursor",
     plan,
     verdict: helloKitty(),
     imageHashes: ["aa"],

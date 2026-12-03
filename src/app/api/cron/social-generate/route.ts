@@ -3,7 +3,7 @@
  *
  * Drains the social_jobs queue, generating a bounded number of creatives per
  * run so each invocation stays well within the serverless function timeout
- * (gpt-image-1 takes ~15s/image). Remaining jobs are picked up on the next run.
+ * Remaining jobs are picked up on the next run.
  *
  * `maxDuration` is raised so a single run can comfortably process its batch.
  * Auth: Vercel attaches `Authorization: Bearer ${CRON_SECRET}`.

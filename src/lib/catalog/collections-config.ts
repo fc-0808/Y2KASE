@@ -215,6 +215,8 @@ export const COLLECTION_TAXONOMY: CollectionSeed[] = [
       { slug: "minnie-mouse", name: "Minnie Mouse", kind: "character", icon: "🎀", accentColor: "#ff477e", match: ["minnie mouse", "minnie"] },
       { slug: "stitch", name: "Stitch", kind: "character", icon: "👽", accentColor: "#0077b6", match: ["stitch", "lilo and stitch"] },
       { slug: "winnie-the-pooh", name: "Winnie the Pooh", kind: "character", icon: "🍯", accentColor: "#ffb703", match: ["winnie the pooh", "pooh"] },
+      { slug: "marie", name: "Marie", kind: "character", icon: "🎀", accentColor: "#f4a4c0", match: ["marie", "aristocats"] },
+      { slug: "olaf", name: "Olaf", kind: "character", icon: "⛄", accentColor: "#caf0f8", match: ["olaf", "snowgie"] },
     ],
   },
   {
@@ -287,6 +289,27 @@ export const COLLECTION_TAXONOMY: CollectionSeed[] = [
     accentColor: "#b5838d",
     description: "The classic thumb-sucking monkey doll.",
     match: ["monchhichi", "monchichi"],
+  },
+  {
+    slug: "sumikko-gurashi",
+    name: "Sumikko Gurashi",
+    kind: "brand",
+    icon: "🐻",
+    accentColor: "#f4e1d2",
+    description: "The shy corner creatures from San-X.",
+    match: ["sumikko gurashi", "sumikko", "sumikkogurashi"],
+    children: [
+      { slug: "shirokuma", name: "Shirokuma", kind: "character", icon: "🐻‍❄️", accentColor: "#f8f4ef", match: ["shirokuma"] },
+    ],
+  },
+  {
+    slug: "xiaoman",
+    name: "Xiaoman",
+    kind: "brand",
+    icon: "👧",
+    accentColor: "#ffd6e0",
+    description: "Xiaoman, the big-eyed girl.",
+    match: ["xiaoman"],
   },
   {
     slug: "anime",

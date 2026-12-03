@@ -363,7 +363,7 @@ test("homepage and catalog rail call the mixer (source contract)", () => {
   const productsSource = readFileSync("src/lib/products.ts", "utf8");
   const pageSource = readFileSync("src/app/(storefront)/page.tsx", "utf8");
 
-  assert.match(productsSource, /collection-rail-v2/);
+  assert.match(productsSource, /\["collection-rail-v3"\]/);
 
   const railStart = productsSource.indexOf("async function computeCollectionRail");
   assert.ok(railStart >= 0, "computeCollectionRail must exist");

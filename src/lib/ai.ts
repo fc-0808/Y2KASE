@@ -1,4 +1,5 @@
 import OpenAI from "openai";
+import { CURSOR_IMAGE_ONLY_ERROR } from "@/lib/cursor-image";
 import {
   coerceProductCopy,
   describeViolations,
@@ -46,68 +47,25 @@ export type { IncomingFolderVerdict } from "@/lib/catalog/folder-sort";
 export type { StyleClassifyContext } from "@/lib/catalog/style-classify";
 
 /**
- * Two model roles, deliberately kept on different providers.
- *
- * ── Image analysis (`visionClient`) ─────────────────────────────────────────
- * Classification work whose output is an enum, a score or a boolean: MagSafe
- * verification, per-image Style tags, thumbnail suitability. Nothing here
- * becomes customer-visible prose, so it runs on a cheap open-weight vision
- * model through an OpenAI-compatible gateway (OpenRouter). Default in
- * Default vision model is Qwen 3.8 Flash (`qwen/qwen3.8-flash`) — the
- * production successor to 3.7 Plus for high-volume visual classification.
- *
- * ── Product copy (`copyClient`) ────────────────────────────────────────────
- * Titles, descriptions, tags, alt text — everything a shopper reads. This runs
- * on OpenAI directly, for two reasons:
- *
- *   1. Language. The source photos carry Chinese supplier text, and a
- *      Chinese-trained model's strongest prior is to answer in the language it
- *      sees; that is what put Chinese titles on the storefront. An OpenAI model
- *      holds the English-only instruction far more reliably. `copy-schema.ts`
- *      still validates the result — the guard is the contract, not the vendor.
- *   2. Determinism. The gateway load-balances one model id across providers
- *      with different quantisations, so identical requests disagree (see
- *      MAGSAFE_VOTES). Calling OpenAI directly removes that variable from the
- *      copy path, where a retry costs a whole regeneration.
- *
- * Both fall back to `OPENAI_API_KEY` so a single-key setup still works.
+ * Image recognition uses the Cursor image model. These clients do not call an
+ * external model and do not read an API key.
  */
 function visionClient(): { client: OpenAI; model: string } {
-  const apiKey = process.env.VISION_API_KEY ?? process.env.OPENAI_API_KEY;
-  if (!apiKey)
-    throw new Error("VISION_API_KEY (or OPENAI_API_KEY) is not set.");
-
-  const baseURL = process.env.VISION_BASE_URL || undefined;
-  const client = new OpenAI({ apiKey, baseURL });
-  return { client, model: visionModelName() };
+  throw new Error(CURSOR_IMAGE_ONLY_ERROR);
 }
 
-/**
- * Client for product copy. Talks to OpenAI directly — no `VISION_BASE_URL` —
- * unless `COPY_BASE_URL` explicitly routes it elsewhere. The model still
- * receives the product photos; it is a vision-capable text model, not a
- * second-hand description of them.
- */
 function copyClient(): { client: OpenAI; model: string } {
-  const apiKey = process.env.COPY_API_KEY ?? process.env.OPENAI_API_KEY;
-  if (!apiKey)
-    throw new Error(
-      "OPENAI_API_KEY (or COPY_API_KEY) is not set — product copy runs on OpenAI directly.",
-    );
-
-  const baseURL = process.env.COPY_BASE_URL || undefined;
-  const client = new OpenAI({ apiKey, baseURL });
-  return { client, model: copyModelName() };
+  throw new Error(CURSOR_IMAGE_ONLY_ERROR);
 }
 
 /** The image-analysis model id in use. */
 export function visionModelName(): string {
-  return process.env.OPENAI_VISION_MODEL ?? "qwen/qwen3.8-flash";
+  throw new Error(CURSOR_IMAGE_ONLY_ERROR);
 }
 
 /** The copy model id in use, for stamping onto ingested rows. */
 export function copyModelName(): string {
-  return process.env.OPENAI_TEXT_MODEL ?? "gpt-4o-mini";
+  throw new Error(CURSOR_IMAGE_ONLY_ERROR);
 }
 
 /**
@@ -310,7 +268,7 @@ Any non-English character causes the response to be rejected and regenerated.`;
 
 /** Valid `category` values the model may return (maps to our product types). */
 const CATEGORY_ENUM =
-  '"iphone_case", "samsung_case", "pixel_case", "airpod_case", "ipad_case", "macbook_case", "kindle_case", "watch_band", "accessory", "magnetic_grip"';
+  '"iphone_case", "samsung_case", "pixel_case", "airpod_case", "ipad_case", "macbook_case", "kindle_case", "watch_band", "accessory", "magnetic_grip", "sticker"';
 
 /**
  * A phone case that includes a grip is still a phone case. magnetic_grip is
@@ -319,6 +277,7 @@ const CATEGORY_ENUM =
 const CATEGORY_RULES = `CATEGORY
 - A phone case is "iphone_case", even when a grip is attached to the case.
 - "magnetic_grip" is a grip sold on its own, with no phone case.
+- "sticker" is a sticker sheet or sticker pack. Stickers applied on a cup, phone, notebook or case are still "sticker", not a phone case.
 - "accessory" is a charm or other add-on that is not a magnetic grip.`;
 
 /**
@@ -429,8 +388,8 @@ function buildSystemPrompt(hint?: CopyTypeHint, brandName?: string | null, chara
   // the real coverage from the product's own variant matrix; see
   // `@/lib/catalog/listing-title`.
   const titleRule = !hint
-    ? "<= 140 chars, a natural title for whatever product the photos show — do NOT mention device models"
-    : `<= 140 chars, a natural title for this ${hint.label} — do NOT mention any device or model name (iPhone, Pro Max, …), we add compatibility ourselves`;
+    ? "90 to 115 characters, a specific product name for whatever the photos show — do NOT mention device models"
+    : `90 to 115 characters, a specific product name for this ${hint.label} — do NOT mention any device or model name (iPhone, Pro Max, …), we add compatibility ourselves`;
 
   return `${ENGLISH_ONLY}
 
@@ -438,7 +397,12 @@ You are a senior e-commerce copywriter for Y2KASE, a Gen-Z / Kawaii / Y2K aesthe
 You write playful but conversion-focused product copy. Voice: cute, trendy, a little maximalist, emoji-friendly but not spammy.
 ${productLine}
 ${brandLine}
-Describe what you can SEE. Ignore any price, SKU, inventory code or device-model
+Describe what you can SEE. The title is the product name Google matches and
+the name an AI shopping answer quotes, so it has to carry the facts a shopper
+would type: the character, the colours, the finish, the print, and a grip or
+charm when one is mounted on the product. One readable name. Do not repeat a
+word, and do not pad it with cute, kawaii, y2k, aesthetic, trendy, adorable
+or premium. Ignore any price, SKU, inventory code or device-model
 list printed in the photos — those belong to the supplier, not to our listing.
 If the product clearly shows a branded character or mascot, prefer the official
 English brand name over a generic color-animal description (for example, use
@@ -615,7 +579,7 @@ export async function generateProductCopy(
   const obj = parseJsonObject(raw);
   if (!obj) {
     throw new Error(
-      `Copy model (${model}) returned unparseable output — check OPENAI_TEXT_MODEL is vision-capable and the API key/credits are valid.`,
+      `Copy model (${model}) returned unparseable output.`,
     );
   }
 
@@ -681,8 +645,11 @@ second. Name the specific visual facts you can actually see:
   • the one standout accessory or construction detail (3D resin charm, beaded
     phone strap, pop-socket grip, foldable ring stand, card slot, magnetic plate)
 
-Return 5 to 10 Title Case words as a fragment. No sentence. No trailing
-punctuation. Prefer concrete nouns and colours over mood words.
+Return 10 to 16 Title Case words, about 55 to 90 characters, as one readable
+fragment. No sentence. No trailing punctuation. Name the colours, the finish,
+the print, and a grip or charm when one is mounted on the product. Prefer
+concrete nouns over mood words. A short fragment makes every listing of the
+same character look identical in search.
 
 BANNED filler — these words add zero information and make listings collide:
   cute, kawaii, y2k, aesthetic, trendy, lovely, adorable, sweet, stylish,
@@ -696,13 +663,13 @@ verified product data, and repeating them here corrupts the title:
   • "MagSafe", in any spelling
   • prices, SKUs or supplier codes printed in the photos
 
-Good: "Mint Green Matte with Beaded Strap"
-Good: "Clear Glitter Fill Purple Frame Charm"
-Good: "Strawberry Print Soft TPU with Pop Grip"
-Good: "Chef Hat 3D Charm Foldable Ring Stand"
+Good: "Pearl White Clear with Red Apple Polka Dots Bows and Folded Grip"
+Good: "Black Frame White Bow Print with Bear Card and Star Border"
+Good: "Soft Pink Friends Scatter with Blue Dress and Bow Accents"
+Good: "Mint Green Matte Chef Hat with 3D Charm and Foldable Ring Stand"
 Bad:  "Kawaii Cute Bunny Clear Phone Case"
 Bad:  "Miffy MagSafe Case for iPhone 16 Pro Max"
-Bad:  "Clear Glitter Phone Case"   ← too generic; name the colour, motif, accessory
+Bad:  "Clear Glitter"   ← too short; name the colour, the print and the accessory
 
 Return STRICT JSON and nothing else:
 { "descriptor": string, "seen": string[] }

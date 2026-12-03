@@ -8,10 +8,11 @@
  */
 import assert from "node:assert/strict";
 
-import { computePromotions } from "../src/lib/promotions";
+import { computePromotions, resolveBroadcastCoupon } from "../src/lib/promotions";
 import {
   bundleOrderLines,
   stripeProductName,
+  stripeUnitSlices,
 } from "../src/lib/orders/bundle-lines";
 
 const order111 = [
@@ -145,5 +146,73 @@ const longName = "A".repeat(300);
 assert.equal(stripeProductName(longName, true).length, 250);
 assert.ok(stripeProductName(longName, true).endsWith(" (Free)"));
 assert.equal(stripeProductName(longName, false).length, 250);
+
+const one = computePromotions([{ unitCents: 3499, quantity: 1 }], "DIONNE50");
+assert.equal(one.appliedCode, "DIONNE50");
+assert.equal(one.appliedLabel, "50% off one item");
+assert.equal(one.discountCents, 3499 - 1750);
+assert.equal(one.totalAfterDiscountCents, 1750);
+assert.equal(one.plans[0].discountedQty, 1);
+assert.deepEqual(stripeUnitSlices(one.plans[0], one.appliedLabel), [
+  { quantity: 1, unitCents: 1750, nameNote: null, free: false },
+]);
+
+const pair = computePromotions(
+  [
+    { unitCents: 2000, quantity: 2 },
+    { unitCents: 3499, quantity: 1 },
+  ],
+  "dionne50",
+);
+assert.equal(pair.discountCents, 3499 - 1750);
+assert.equal(pair.plans[0].discountedQty, 0);
+assert.equal(pair.plans[1].discountedQty, 1);
+assert.equal(pair.plans[1].unitCents, 3499);
+const split = computePromotions([{ unitCents: 3499, quantity: 2 }], "DIONNE50");
+assert.equal(split.discountCents, 3499 - 1750);
+assert.equal(split.plans[0].paidQty, 2);
+assert.equal(split.plans[0].discountedQty, 1);
+assert.deepEqual(stripeUnitSlices(split.plans[0], split.appliedLabel), [
+  { quantity: 1, unitCents: 3499, nameNote: null, free: false },
+  { quantity: 1, unitCents: 1750, nameNote: "50% off one item", free: false },
+]);
+assert.equal(
+  stripeProductName("Kitty case", false, "50% off one item"),
+  "Kitty case (50% off one item)",
+);
+assert.equal(
+  stripeUnitSlices(split.plans[0], split.appliedLabel).reduce(
+    (sum, slice) => sum + slice.unitCents * slice.quantity,
+    0,
+  ),
+  split.totalAfterDiscountCents,
+);
+
+const wholeOrder = computePromotions(
+  [{ unitCents: 3499, quantity: 2 }],
+  "BESTIE10",
+);
+assert.equal(wholeOrder.plans[0].discountedQty ?? 0, 0);
+assert.deepEqual(stripeUnitSlices(wholeOrder.plans[0], wholeOrder.appliedLabel), [
+  {
+    quantity: 2,
+    unitCents: Math.round((3499 * 90) / 100),
+    nameNote: null,
+    free: false,
+  },
+]);
+
+const bundled = computePromotions(
+  [
+    { unitCents: 3499, quantity: 1 },
+    { unitCents: 3499, quantity: 1 },
+    { unitCents: 3499, quantity: 1 },
+    { unitCents: 2499, quantity: 1 },
+  ],
+  "DIONNE50",
+);
+assert.equal(bundled.bundleActive, true);
+assert.equal(bundled.appliedCode, null);
+assert.equal(resolveBroadcastCoupon("DIONNE50"), null);
 
 console.log("check-promotions: ok");

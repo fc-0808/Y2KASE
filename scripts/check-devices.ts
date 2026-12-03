@@ -10,8 +10,10 @@
 import assert from "node:assert/strict";
 
 import {
+  browseRootOf,
   catalogHasMultipleDevices,
   deviceBrowseHref,
+  deviceBrowsePath,
   deviceFilterLabel,
   deviceIsLive,
   deviceOffersMagSafe,
@@ -278,6 +280,37 @@ test("magnetic grips are their own section at the iPhone case price", () => {
   );
   const params = parseCatalogParams(
     { device: "magnetic-grips", magsafe: "true" },
+    "/products",
+  );
+  assert.equal(dropIncompatibleFacets(params).magsafe, undefined);
+});
+
+test("stickers are their own section, not a phone case", () => {
+  const stickers = findDevice("stickers")!;
+  assert.ok(stickers);
+  assert.deepEqual(stickers.productTypes, ["sticker"]);
+  assert.equal(findDevice("iphone")!.productTypes.includes("sticker"), false);
+  assert.equal(deviceFilterLabel("stickers"), "Stickers");
+  assert.equal(deviceBrowseHref(stickers, {}), "/stationery/stickers");
+  assert.equal(browseRootOf(stickers), "stationery");
+  assert.equal(deviceBrowsePath(findDevice("iphone")!), "/devices/iphone");
+  assert.equal(deviceOffersMagSafe("stickers"), false);
+  assert.equal(productTypeOffersMagSafe("sticker"), false);
+  assert.equal(pricedAsIphoneCase("sticker"), false);
+  const seo = deviceSeo("stickers", "Stickers");
+  assert.equal(seo.heading, "Stickers");
+  assert.equal(/phone case/i.test(seo.heading), false);
+  assert.match(seo.intro, /sticker sheets/i);
+  assert.equal(collectionProductNoun(["stickers"]), "Stickers");
+  assert.equal(
+    collectionFilteredTitle(
+      { name: "Hello Kitty", slug: "hello-kitty", kind: "character" },
+      "stickers",
+    ),
+    "Hello Kitty Stickers",
+  );
+  const params = parseCatalogParams(
+    { device: "stickers", magsafe: "true" },
     "/products",
   );
   assert.equal(dropIncompatibleFacets(params).magsafe, undefined);

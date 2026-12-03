@@ -64,6 +64,7 @@ export const TYPE_DESTINATION: Record<string, string> = {
   watch_band: "WatchBands",
   apple_accessory: "Accessories",
   magnetic_grip: "MagneticGrips",
+  sticker: "Stickers",
 };
 
 const CONFIDENCE_RANK: Record<BrandConfidence, number> = {

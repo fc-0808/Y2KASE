@@ -47,7 +47,7 @@ export async function runGeneration(
   input: GenerateInput,
 ): Promise<GenerateResult> {
   if (!isImageGenConfigured()) {
-    return { ok: false, error: "OPENAI_API_KEY is not set." };
+    return { ok: false, error: "Image generation uses the Cursor image model." };
   }
 
   const preset = getPreset(input.preset);

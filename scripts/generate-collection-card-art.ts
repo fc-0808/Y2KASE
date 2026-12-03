@@ -1,6 +1,6 @@
 /**
  * Generate the BACKGROUND artwork for the /collections "Characters & brands"
- * cards with Nano Banana Pro, then flatten it to a measured legibility budget
+ * cards with the Cursor image model, then flatten it to a measured legibility budget
  * and refresh the manifest.
  *
  *   npm run cards:generate                 # generate any missing card art
@@ -33,7 +33,7 @@
  * carried by the accent rule along the card's top edge and by the pixel motifs
  * in the art — not by flooding the card with a competing hue.
  *
- * Node-only; requires KIE_API_KEY in .env.local.
+ * Node-only. Images use the Cursor image model.
  */
 import { config } from "dotenv";
 config({ path: ".env.local" });
@@ -384,7 +384,7 @@ async function main() {
   }
 
   console.log(
-    `\nGenerating card backgrounds for ${targets.length} brand(s) via Nano Banana Pro…\n`,
+    `\nGenerating card backgrounds for ${targets.length} brand(s)…\n`,
   );
 
   let created = 0;

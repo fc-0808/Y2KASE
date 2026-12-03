@@ -46,7 +46,7 @@ export async function uploadWebpToR2(
 /**
  * Upload an arbitrary image buffer (PNG / WebP / JPEG) to R2 and return its
  * public URL. Used by the Social Studio for AI-generated marketing creatives,
- * which gpt-image-1 returns as base64 PNG/WebP rather than a hosted URL.
+ * which arrive as base64 PNG/WebP rather than a hosted URL.
  */
 export async function uploadImageToR2(
   r2: S3Client,

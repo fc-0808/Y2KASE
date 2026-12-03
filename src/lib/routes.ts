@@ -92,6 +92,13 @@ export const REDIRECTS: readonly RouteRedirect[] = [
     permanent: false,
   },
 
+  // Stickers are stationery, not a device fit. The old landing was public.
+  {
+    source: "/devices/stickers",
+    destination: "/stationery/stickers",
+    permanent: true,
+  },
+
   // Stale Google-indexed URL for a product that was renamed.
   {
     source: "/products/coquette-y2k-floral-magsafe-case-for-iphone-17-w-grip",

@@ -45,6 +45,7 @@ const SHOW_FULL_PRODUCT = new Set([
   "airpod_case",
   "apple_accessory",
   "magnetic_grip",
+  "sticker",
 ]);
 
 function catalogCardMedia(productType?: string): {

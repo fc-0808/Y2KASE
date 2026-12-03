@@ -14,7 +14,7 @@
  *     inside the shell. On white, the shell already reads as white.
  *   • A light gray that is flat enough to trim still leaves a halo the
  *     storefront grid notices next to a true-white neighbor. Those stay on
- *     Nano Banana Pro.
+ *     the Cursor image model.
  *
  * Sampled at 96px. The decision is about the backdrop, not the print.
  */

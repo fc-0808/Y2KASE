@@ -117,8 +117,8 @@ export default async function AdminSocialPage({
 
       {!apiReady && (
         <div className="mb-5 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
-          <span className="font-bold">OPENAI_API_KEY is not set.</span> Add it to
-          your environment to enable image generation.
+          <span className="font-bold">Image generation uses the Cursor image model.</span>{" "}
+          External image models are not used here.
         </div>
       )}
 

@@ -125,15 +125,24 @@ export function defaultAirpodsStyles(): AirpodsStyle[] {
 // checkout, so the total the buyer sees pre-checkout matches Stripe exactly.
 // ─────────────────────────────────────────────────────────────────────────────
 
-/** Free-shipping threshold + flat rate per currency, in minor units (cents). */
+/**
+ * Free-shipping threshold, flat rate, and the merchandise minimum we will
+ * ship, per currency, in minor units (cents).
+ *
+ * `minOrderCents` is the bag total after discounts and before shipping.
+ * USD is $15. The other currencies use the same ratio as the free-shipping
+ * threshold ($35 → $49 / $270 / ¥250), rounded to the nearest whole unit,
+ * so Charm Only stays under the line and Case Only stays over it everywhere
+ * we charge.
+ */
 export const SHIPPING: Record<
   string,
-  { freeOverCents: number; flatCents: number }
+  { freeOverCents: number; flatCents: number; minOrderCents: number }
 > = {
-  USD: { freeOverCents: 3500, flatCents: 499 },
-  CAD: { freeOverCents: 4900, flatCents: 699 },
-  HKD: { freeOverCents: 27000, flatCents: 3900 },
-  CNY: { freeOverCents: 25000, flatCents: 3500 },
+  USD: { freeOverCents: 3500, flatCents: 499, minOrderCents: 1500 },
+  CAD: { freeOverCents: 4900, flatCents: 699, minOrderCents: 2100 },
+  HKD: { freeOverCents: 27000, flatCents: 3900, minOrderCents: 11600 },
+  CNY: { freeOverCents: 25000, flatCents: 3500, minOrderCents: 10700 },
 };
 
 /** Validated storefront currency used by public promotional copy. */
@@ -144,13 +153,15 @@ export const STORE_CURRENCY = (() => {
   return configured in SHIPPING ? configured : "USD";
 })();
 
-/** Human-readable threshold derived from the checkout shipping table. */
-export function formatShippingThreshold(
-  currency = STORE_CURRENCY,
-): string {
+function shippingCurrency(currency: string): string {
   const normalized = currency.toUpperCase();
-  const selected = normalized in SHIPPING ? normalized : "USD";
-  const amount = SHIPPING[selected].freeOverCents / 100;
+  return normalized in SHIPPING ? normalized : "USD";
+}
+
+/** Whole units drop the trailing zeros; $4.99 stays $4.99. */
+function formatMinorUnits(cents: number, currency: string): string {
+  const selected = shippingCurrency(currency);
+  const amount = cents / 100;
   return new Intl.NumberFormat("en-US", {
     style: "currency",
     currency: selected,
@@ -158,16 +169,22 @@ export function formatShippingThreshold(
   }).format(amount);
 }
 
+/** Human-readable threshold derived from the checkout shipping table. */
+export function formatShippingThreshold(currency = STORE_CURRENCY): string {
+  const selected = shippingCurrency(currency);
+  return formatMinorUnits(SHIPPING[selected].freeOverCents, selected);
+}
+
 /** Flat rate charged when the order is under the free-shipping threshold. */
 export function formatShippingFlat(currency = STORE_CURRENCY): string {
-  const normalized = currency.toUpperCase();
-  const selected = normalized in SHIPPING ? normalized : "USD";
-  const amount = SHIPPING[selected].flatCents / 100;
-  return new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: selected,
-    minimumFractionDigits: Number.isInteger(amount) ? 0 : 2,
-  }).format(amount);
+  const selected = shippingCurrency(currency);
+  return formatMinorUnits(SHIPPING[selected].flatCents, selected);
+}
+
+/** Merchandise minimum required before an order can ship. */
+export function formatOrderMinimum(currency = STORE_CURRENCY): string {
+  const selected = shippingCurrency(currency);
+  return formatMinorUnits(SHIPPING[selected].minOrderCents, selected);
 }
 
 export const FREE_SHIPPING_OFFER =
@@ -196,6 +213,55 @@ export function shippingQuote(
     remainingCents: Math.max(0, cfg.freeOverCents - subtotalCents),
     qualifiesFree,
   };
+}
+
+export type OrderMinimum = {
+  minimumCents: number;
+  /** Merchandise cents counted toward the minimum. */
+  countedCents: number;
+  remainingCents: number;
+  qualifies: boolean;
+  /** 0–100, for the bag progress bar. */
+  progress: number;
+};
+
+/**
+ * Whether a bag can ship.
+ *
+ * Count merchandise after discounts and before shipping — the same figure
+ * the order summary charges for the items. A coupon cannot lower an order
+ * under this line and still check out.
+ */
+export function orderMinimum(
+  currency: string,
+  merchandiseCents: number,
+): OrderMinimum {
+  const cfg = SHIPPING[currency?.toUpperCase()] ?? SHIPPING.USD;
+  const countedCents = Math.max(0, Math.round(merchandiseCents));
+  const remainingCents = Math.max(0, cfg.minOrderCents - countedCents);
+  return {
+    minimumCents: cfg.minOrderCents,
+    countedCents,
+    remainingCents,
+    qualifies: countedCents >= cfg.minOrderCents,
+    progress: Math.min(
+      100,
+      Math.round((countedCents / cfg.minOrderCents) * 100),
+    ),
+  };
+}
+
+/** The sentence checkout, the bag, and the API all show for a short bag. */
+export function shippingMinimumMessage(
+  currency: string,
+  remainingCents: number,
+): string {
+  return `Add ${formatMinorUnits(remainingCents, currency)} to reach the ${formatOrderMinimum(currency)} shipping minimum.`;
+}
+
+/** One-line rule, in the shopper's currency. */
+export function shippingMinimumDetail(currency = STORE_CURRENCY): string {
+  return `We ship orders of ${formatOrderMinimum(currency)} or more, after any discount and before shipping.`;
 }
 
 /** Currency used when an unknown currency is requested. */
@@ -810,6 +876,27 @@ if (process.env.NODE_ENV !== "production") {
           `AirPods ${style} in ${currency} drifted from PRICE_TABLE`,
         );
       }
+    }
+  }
+  for (const [currency, rates] of Object.entries(SHIPPING)) {
+    if (
+      rates.minOrderCents <= 0 ||
+      rates.minOrderCents >= rates.freeOverCents
+    ) {
+      throw new Error(
+        `Shipping minimum for ${currency} must sit below the free-shipping threshold`,
+      );
+    }
+    const table = PRICE_TABLE[currency];
+    if (!table) {
+      throw new Error(`SHIPPING has ${currency} but PRICE_TABLE does not`);
+    }
+    const charmCents = Math.round(table["Charm Only"] * 100);
+    const caseCents = Math.round(table["Case Only"] * 100);
+    if (charmCents >= rates.minOrderCents || caseCents < rates.minOrderCents) {
+      throw new Error(
+        `Shipping minimum for ${currency} must sit between Charm Only and Case Only`,
+      );
     }
   }
 }

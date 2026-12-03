@@ -46,11 +46,13 @@ const SLIDES: Slide[] = [
       <>
         Hello Kitty,{" "}
         <br />
-        <span className="text-holo">Kuromi & Miffy</span>.
+        Kuromi & Miffy{" "}
+        <br />
+        <span className="text-holo">cases and more</span>.
       </>
     ),
     subtitle:
-      "Phone cases and charms for Hello Kitty, Kuromi, Miffy, Tamagotchi, and the rest of the cute crew. Charms, grips and finishing are done by hand.",
+      "Cases, charms and grips for Hello Kitty, Kuromi, Miffy, Tamagotchi, and the rest of the cute crew.",
     cta: { label: "Shop the collection", href: "/products" },
     secondary: { label: "Browse characters", href: "/collections" },
     align: "left",

@@ -32,9 +32,6 @@ function describe(tags: readonly string[]): string {
 
 async function main() {
   if (!process.env.DATABASE_URL) throw new Error("DATABASE_URL is not set.");
-  if (!process.env.VISION_API_KEY && !process.env.OPENAI_API_KEY) {
-    throw new Error("VISION_API_KEY (or OPENAI_API_KEY) is not set.");
-  }
 
   const force = hasFlag("force");
   const limit = readCount("limit");

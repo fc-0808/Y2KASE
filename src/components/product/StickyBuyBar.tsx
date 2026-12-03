@@ -35,6 +35,7 @@ export function StickyBuyBar({
   disabled,
   added,
   onAdd,
+  notice,
 }: {
   /** The inline Add to Bag button. The bar shows only while it's off screen. */
   watch: RefObject<HTMLElement | null>;
@@ -45,6 +46,8 @@ export function StickyBuyBar({
   disabled: boolean;
   added: boolean;
   onAdd: () => void;
+  /** Short shipping rule, shown only when this piece is under the minimum. */
+  notice?: string;
 }) {
   const barRef = useRef<HTMLDivElement>(null);
   const [scrolledPast, setScrolledPast] = useState(false);
@@ -105,6 +108,11 @@ export function StickyBuyBar({
           <p className="truncate text-[11px] font-semibold text-[var(--foreground)]/70">
             {summary}
           </p>
+          {notice ? (
+            <p className="truncate text-[10px] font-semibold text-[var(--foreground)]/55">
+              {notice}
+            </p>
+          ) : null}
         </div>
         <button
           onClick={onAdd}

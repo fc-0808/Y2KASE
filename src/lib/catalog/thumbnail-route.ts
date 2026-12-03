@@ -1,7 +1,7 @@
 /**
  * Which thumbnail engine a product is allowed to spend money on.
  *
- * Nano Banana Pro (the generative cleanup) is billed per output image — about
+ * the Cursor image model (the generative cleanup) is billed per output image — about
  * $0.09 at 1K or 2K on KIE, and 1K is not cheaper than 2K. The final file is a
  * 1024px WebP, so the bill is not buying resolution we keep. It is buying a
  * repaint. A repaint is the right tool when a hand, a prop, or a scene has to
@@ -40,7 +40,7 @@ export function maxAutoAttempts(): number {
 }
 
 /**
- * Escape hatch. "true" bills Nano Banana Pro for every product, which is the
+ * Escape hatch. "true" bills the Cursor image model for every product, which is the
  * pre-cascade behavior. Anything else (including unset) keeps the free path.
  */
 export function forceGenerativeThumbnails(): boolean {

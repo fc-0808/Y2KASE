@@ -193,7 +193,7 @@ export function BlogConsole({
         <Banner
           icon={<AlertTriangle className="h-4 w-4" />}
           tone="warn"
-          text="No text-model key set (VISION_API_KEY / OPENAI_API_KEY) — article generation is disabled."
+          text="Article generation does not use an external AI model."
         />
       )}
 

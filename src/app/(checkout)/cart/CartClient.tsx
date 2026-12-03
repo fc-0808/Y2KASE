@@ -34,11 +34,12 @@ import {
   lineKey,
   type CartItem,
 } from "@/lib/store/cart";
-import { shippingQuote } from "@/lib/pricing";
+import { orderMinimum, shippingQuote } from "@/lib/pricing";
+import { formatCents, formatPrice } from "@/lib/utils";
+import { ShippingMinimumNotice } from "@/components/checkout/ShippingMinimumNotice";
 import { usePromoActions, useSavedPromoCode } from "@/lib/store/promo";
-import { computePromotions, BUNDLE } from "@/lib/promotions";
+import { computePromotions, BUNDLE, resolveLocalCoupon } from "@/lib/promotions";
 import { bundleFreeLineLabel } from "@/lib/orders/bundle-lines";
-import { formatPrice } from "@/lib/utils";
 import { trackCheckoutStart } from "@/lib/analytics/commerce";
 import { readUtmParams } from "@/lib/analytics/utm";
 import { useSession } from "@/lib/auth-client";
@@ -74,6 +75,32 @@ export function CartClient() {
 
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => setMounted(true), []);
+
+  // A one-time code can already be spent while it is still saved in this
+  // browser. Drop it before the summary shows a discount checkout will refuse.
+  useEffect(() => {
+    const coupon = resolveLocalCoupon(appliedCode);
+    if (!coupon?.maxRedemptions) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const res = await fetch("/api/coupon", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ code: coupon.code }),
+        });
+        const data = (await res.json()) as { valid?: boolean; error?: string };
+        if (cancelled || data.valid) return;
+        clearPromo();
+        setCouponError(data.error ?? "This code has already been used.");
+      } catch {
+        // Checkout repeats this check before any charge.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [appliedCode, clearPromo]);
 
   // The summary CTA sits under the line items on a phone. Mirror it in a
   // thumb bar once it leaves the screen, and stand down when it comes back
@@ -151,13 +178,37 @@ export function CartClient() {
   const bundleActive = promo.bundleActive;
   const discount = promo.discountCents / 100;
   const total = promo.totalAfterDiscountCents / 100 + shipping;
+  const gate = orderMinimum(currency, promo.totalAfterDiscountCents);
+  const canCheckout = gate.qualifies;
   // Units still needed to unlock the bundle (0 once active).
   const unitsToBundle = Math.max(0, BUNDLE.groupSize - totalUnits);
 
-  /** Validate + apply a coupon locally (instant — no network round-trip). */
-  function applyCoupon() {
+  /** Validate + apply a coupon. One-time codes are confirmed with the server. */
+  async function applyCoupon() {
     const code = codeInput.trim();
     if (!code) return;
+    const known = resolveLocalCoupon(code);
+    if (!known) {
+      setCouponError("That code isn't valid.");
+      return;
+    }
+    if (known.maxRedemptions) {
+      try {
+        const res = await fetch("/api/coupon", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ code: known.code }),
+        });
+        const data = (await res.json()) as { valid?: boolean; error?: string };
+        if (!data.valid) {
+          setCouponError(data.error ?? "That code isn't valid.");
+          return;
+        }
+      } catch {
+        setCouponError("Could not check that code. Please try again.");
+        return;
+      }
+    }
     if (!applyPromo(code, "manual")) {
       setCouponError("That code isn't valid.");
       return;
@@ -167,6 +218,7 @@ export function CartClient() {
   }
 
   async function handleCheckout() {
+    if (!canCheckout) return;
     setError(null);
     setCheckingOut(true);
     try {
@@ -195,7 +247,9 @@ export function CartClient() {
         promo.appliedCode ?? undefined,
         promo.totalAfterDiscountCents / 100,
       );
-      window.location.href = data.url;
+      // assign(), not `href =`. Writing location.href here is a global
+      // mutation the React compiler rejects once this component is analyzed.
+      window.location.assign(data.url);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong.");
       setCheckingOut(false);
@@ -244,25 +298,39 @@ export function CartClient() {
             <div className="p-6">
               <h2 className="font-display text-lg font-extrabold">Order summary</h2>
 
-              {/* Free-shipping progress */}
-              <div className="mt-4 rounded-2xl bg-[var(--muted)] p-3.5">
-                {quote.qualifiesFree ? (
-                  <p className="flex items-center gap-2 text-sm font-bold text-[var(--primary)]">
-                    <Truck className="h-4 w-4" /> You&apos;ve unlocked free shipping! 🎉
-                  </p>
-                ) : (
-                  <p className="flex items-center gap-2 text-xs font-semibold text-[var(--foreground)]/70">
-                    <Truck className="h-4 w-4 shrink-0 text-[var(--primary)]" />
-                    You&apos;re {formatPrice(remaining, currency)} away from free shipping
-                  </p>
-                )}
-                <div className="mt-2 h-2 overflow-hidden rounded-full bg-white">
+              {canCheckout ? (
+                <div className="mt-4 rounded-2xl bg-[var(--muted)] p-3.5">
+                  {quote.qualifiesFree ? (
+                    <p className="flex items-center gap-2 text-sm font-bold text-[var(--primary)]">
+                      <Truck className="h-4 w-4" /> You&apos;ve unlocked free shipping! 🎉
+                    </p>
+                  ) : (
+                    <p className="flex items-center gap-2 text-xs font-semibold text-[var(--foreground)]/70">
+                      <Truck className="h-4 w-4 shrink-0 text-[var(--primary)]" />
+                      You&apos;re {formatPrice(remaining, currency)} away from free shipping
+                    </p>
+                  )}
                   <div
-                    className="h-full rounded-full bg-holo-vivid transition-all duration-500"
-                    style={{ width: `${progress}%` }}
-                  />
+                    role="progressbar"
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={progress}
+                    aria-label="Progress toward free shipping"
+                    className="mt-2 h-2 overflow-hidden rounded-full bg-white"
+                  >
+                    <div
+                      className="h-full rounded-full bg-holo-vivid transition-all duration-500"
+                      style={{ width: `${progress}%` }}
+                    />
+                  </div>
                 </div>
-              </div>
+              ) : (
+                <ShippingMinimumNotice
+                  currency={currency}
+                  countedCents={promo.totalAfterDiscountCents}
+                  variant="summary"
+                />
+              )}
 
               {/* Bundle status — the automatic "Buy 2, Get 2 Free" offer.
                   One short, scannable line; the full mechanics live behind the
@@ -449,16 +517,30 @@ export function CartClient() {
               <button
                 ref={checkoutRef}
                 onClick={handleCheckout}
-                disabled={checkingOut}
-                className="btn-candy mt-5 flex w-full items-center justify-center gap-2 py-3.5 disabled:opacity-60"
+                disabled={checkingOut || !canCheckout}
+                aria-describedby={canCheckout ? undefined : "shipping-minimum-message"}
+                className="btn-candy mt-5 flex w-full items-center justify-center gap-2 py-3.5 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {checkingOut ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
+                ) : canCheckout ? (
                   <Lock className="h-4 w-4" />
-                )}
-                {checkingOut ? "Redirecting…" : "Proceed to secure checkout"}
+                ) : null}
+                {checkingOut
+                  ? "Redirecting…"
+                  : canCheckout
+                    ? "Proceed to secure checkout"
+                    : `Add ${formatCents(gate.remainingCents, currency)} to check out`}
               </button>
+
+              {!canCheckout && (
+                <Link
+                  href="/products"
+                  className="mt-3 block text-center text-sm font-bold text-[var(--primary)] underline decoration-[var(--primary)]/40 underline-offset-2 hover:decoration-[var(--primary)]"
+                >
+                  Continue shopping
+                </Link>
+              )}
 
               {/* better-auth's useSession cannot run during static prerender. */}
               <CartAccountHint />
@@ -507,7 +589,9 @@ export function CartClient() {
         <div className="flex items-center gap-3">
           <div className="min-w-0">
             <p className="text-[11px] font-semibold text-[var(--foreground)]/55">
-              Total
+              {canCheckout
+                ? "Total"
+                : `Add ${formatCents(gate.remainingCents, currency)} to ship`}
             </p>
             <p className="text-lg font-black leading-tight text-[var(--primary)]">
               {formatPrice(total, currency)}
@@ -516,15 +600,20 @@ export function CartClient() {
           <button
             type="button"
             onClick={handleCheckout}
-            disabled={checkingOut}
-            className="btn-candy flex min-h-12 flex-1 items-center justify-center gap-2 px-4 py-3 text-sm disabled:opacity-60"
+            disabled={checkingOut || !canCheckout}
+            aria-describedby={canCheckout ? undefined : "shipping-minimum-message"}
+            className="btn-candy flex min-h-12 flex-1 items-center justify-center gap-2 px-4 py-3 text-sm disabled:cursor-not-allowed disabled:opacity-60"
           >
             {checkingOut ? (
               <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
+            ) : canCheckout ? (
               <Lock className="h-4 w-4" />
-            )}
-            {checkingOut ? "Redirecting…" : "Checkout"}
+            ) : null}
+            {checkingOut
+              ? "Redirecting…"
+              : canCheckout
+                ? "Checkout"
+                : `Add ${formatCents(gate.remainingCents, currency)}`}
           </button>
         </div>
       </div>

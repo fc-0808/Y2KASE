@@ -554,13 +554,15 @@ function RailArrow({
       onClick={onClick}
       aria-label={side === "left" ? "Scroll designs left" : "Scroll designs right"}
       className={cn(
-        "absolute z-10 grid h-8 w-8 place-items-center rounded-full border border-[var(--border)] bg-white text-[var(--primary)] shadow-md",
-        square ? "top-6 lg:top-9" : "top-1.5 lg:top-3.5",
+        "absolute z-10 grid size-9 place-items-center rounded-full",
+        "bg-white/35 text-[var(--foreground)]/45 backdrop-blur-[2px]",
+        "transition hover:bg-white/70 hover:text-[var(--foreground)]/80",
         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
+        square ? "top-6 lg:top-9" : "top-1.5 lg:top-3.5",
         side === "left" ? "-left-1 lg:left-0" : "-right-1 lg:right-0",
       )}
     >
-      <Icon aria-hidden className="h-4 w-4" />
+      <Icon aria-hidden className="h-3.5 w-3.5" strokeWidth={2.2} />
     </button>
   );
 }

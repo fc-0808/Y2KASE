@@ -102,8 +102,20 @@ and those shoppers have referrers or a second page.
 
 Bot Protection challenges clients that pretend to be a browser. Stripe,
 Resend, and Vercel cron do not send a Chrome user agent, so they are not
-challenged. The project can hold only three custom rules, so there is no
-separate bypass entry.
+challenged. Pro allows 40 custom rules. The first rule bypasses
+`/api/webhooks/stripe`, `/api/webhooks/resend`, and `/api/cron`. The second
+denies SE Ranking, Ahrefs, and Semrush by user agent, including
+Semrush's `SiteAuditBot`, whose name does not contain Semrush. Google, Bing, Apple,
+and Facebook stay allowed. Do not delete either rule to get back to three.
+
+## Commercial SEO crawlers
+
+SE Ranking (`seranking-backlinks`), Ahrefs, and Semrush build databases they
+sell. They do not rank y2kase.com and they do not send shoppers. A walk of
+`/products` after the November 2026 resume was 402 requests from SE Ranking,
+almost all cache misses. The firewall denies those user agents on every request, including
+`SiteAuditBot`. `robots.txt` says the same thing for the next deploy.
+Do not widen the deny to Googlebot, Bingbot, Applebot, or Facebook.
 
 Firewall changes are staged before they are live. Always inspect the diff:
 

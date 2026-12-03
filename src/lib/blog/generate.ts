@@ -12,6 +12,7 @@
  * paths produce identical, brand-safe results.
  */
 import OpenAI from "openai";
+import { CURSOR_IMAGE_ONLY_ERROR } from "@/lib/cursor-image";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { db, isDbConfigured } from "@/lib/db";
 import { products, productCollections, productImages } from "@/lib/db/schema";
@@ -50,39 +51,18 @@ const MIN_ARTICLE_SECTIONS = 3;
 const MIN_PRODUCT_LINKS = 2;
 
 /**
- * Resolve the text-model client for article writing. Defaults to your existing
- * OpenRouter credentials (VISION_BASE_URL / VISION_API_KEY) so the blog is
- * written by Qwen, with a dedicated override for full control. Falls back to
- * OpenAI so existing setups keep working.
+ * Article generation does not call an external model and does not read an API key.
  */
 function textClient(): { apiKey: string; baseURL?: string; model: string } {
-  const apiKey =
-    process.env.BLOG_TEXT_API_KEY ??
-    process.env.VISION_API_KEY ??
-    process.env.OPENAI_API_KEY;
-  if (!apiKey) {
-    throw new Error(
-      "No text-model API key set (BLOG_TEXT_API_KEY / VISION_API_KEY / OPENAI_API_KEY).",
-    );
-  }
-  const baseURL =
-    process.env.BLOG_TEXT_BASE_URL || process.env.VISION_BASE_URL || undefined;
-  const model = process.env.BLOG_TEXT_MODEL ?? "qwen/qwen3.8-flash";
-  return { apiKey, baseURL, model };
+  throw new Error(CURSOR_IMAGE_ONLY_ERROR);
 }
 
 export function isBlogGenConfigured(): boolean {
-  return Boolean(
-    process.env.BLOG_TEXT_API_KEY ??
-      process.env.VISION_API_KEY ??
-      process.env.OPENAI_API_KEY,
-  );
+  return false;
 }
 
 /**
- * Tolerant JSON-object parse for LLM output. Strips ```json fences and any prose
- * around the object — essential for OpenRouter-hosted models (e.g. Qwen) that
- * may ignore `response_format` and wrap JSON in markdown.
+ * Tolerant JSON-object parse. Strips ```json fences and any prose around the object.
  */
 function parseJsonObject(raw: string): Record<string, unknown> | null {
   if (!raw) return null;

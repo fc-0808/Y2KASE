@@ -18,6 +18,7 @@ import { useRouter } from "next/navigation";
 import { MAGSAFE_FACETS } from "@/lib/catalog/magsafe";
 import {
   allDevices,
+  browseRootOf,
   catalogHasMultipleDevices,
   deviceLabel,
   deviceOffersMagSafe,
@@ -56,6 +57,8 @@ export type CatalogFilterModel = {
   selectedColors: string[];
   selectedMotifs: string[];
   deviceFacetVisible: boolean;
+  /** True when the menu includes a line that is not a device fit. */
+  mixesLines: boolean;
   deviceTriggerLabel: string;
   deviceOptions: DeviceNode[];
   deviceTotal: number;
@@ -249,9 +252,14 @@ export function useCatalogFilters({
   const deviceFacetVisible =
     !lockedDevice &&
     (Boolean(params.device) || catalogHasMultipleDevices(deviceCounts));
+  const mixesLines = deviceOptions.some(
+    (device) => browseRootOf(device) !== "devices",
+  );
   const deviceTriggerLabel = params.device
     ? deviceLabel(params.device)
-    : "Device";
+    : mixesLines
+      ? "Category"
+      : "Device";
 
   const scopedDevice = lockedDevice ?? params.device;
   const compatibilityVisible =
@@ -310,6 +318,7 @@ export function useCatalogFilters({
     selectedColors,
     selectedMotifs,
     deviceFacetVisible,
+    mixesLines,
     deviceTriggerLabel,
     deviceOptions,
     deviceTotal,

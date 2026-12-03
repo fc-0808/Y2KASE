@@ -47,6 +47,10 @@
     },
     "Accessories": {
       "productType": "apple_accessory"
+    },
+    "Stickers": {
+      "productType": "sticker",
+      "price": 6.99
     }
   }
 }

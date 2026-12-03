@@ -27,8 +27,12 @@ const STRIPE_PRODUCT_NAME_MAX = 250;
  * inline products by name, and a shared name can collapse the two quantities
  * into one.
  */
-export function stripeProductName(title: string, free: boolean): string {
-  const suffix = free ? " (Free)" : "";
+export function stripeProductName(
+  title: string,
+  free: boolean,
+  nameNote?: string | null,
+): string {
+  const suffix = free ? " (Free)" : nameNote ? ` (${nameNote})` : "";
   const limit = STRIPE_PRODUCT_NAME_MAX - suffix.length;
   const trimmed = title.trim();
   const base =
@@ -36,6 +40,59 @@ export function stripeProductName(title: string, free: boolean): string {
       ? `${trimmed.slice(0, Math.max(0, limit - 1)).trimEnd()}…`
       : trimmed;
   return `${base}${suffix}`;
+}
+
+export type StripeUnitSlice = {
+  quantity: number;
+  unitCents: number;
+  /** Set when this slice must not share the full-price line's Stripe name. */
+  nameNote: string | null;
+  free: boolean;
+};
+
+/**
+ * Stripe line items for one priced cart line.
+ *
+ * A whole-order coupon already lives in `plan.unitCents`, so it stays one
+ * slice. A one-unit coupon splits a quantity into the full-price units and
+ * the single reduced unit, with a different product name so Stripe cannot
+ * merge them.
+ */
+export function stripeUnitSlices(
+  plan: LinePlan,
+  splitNote: string | null,
+): StripeUnitSlice[] {
+  const discountedQty = Math.min(
+    plan.paidQty,
+    Math.max(0, plan.discountedQty ?? 0),
+  );
+  const regularQty = plan.paidQty - discountedQty;
+  const slices: StripeUnitSlice[] = [];
+  if (regularQty > 0) {
+    slices.push({
+      quantity: regularQty,
+      unitCents: plan.unitCents,
+      nameNote: null,
+      free: false,
+    });
+  }
+  if (discountedQty > 0) {
+    slices.push({
+      quantity: discountedQty,
+      unitCents: plan.discountedUnitCents ?? plan.unitCents,
+      nameNote: regularQty > 0 ? splitNote : null,
+      free: false,
+    });
+  }
+  if (plan.freeQty > 0) {
+    slices.push({
+      quantity: plan.freeQty,
+      unitCents: 0,
+      nameNote: null,
+      free: true,
+    });
+  }
+  return slices;
 }
 
 /**

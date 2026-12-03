@@ -11,7 +11,8 @@ import {
   type CartItem,
 } from "@/lib/store/cart";
 import { useSavedPromoCode } from "@/lib/store/promo";
-import { shippingQuote } from "@/lib/pricing";
+import { orderMinimum, shippingQuote } from "@/lib/pricing";
+import { ShippingMinimumNotice } from "@/components/checkout/ShippingMinimumNotice";
 import { BUNDLE, computePromotions } from "@/lib/promotions";
 import { bundleFreeLineLabel } from "@/lib/orders/bundle-lines";
 import { formatPrice } from "@/lib/utils";
@@ -47,6 +48,7 @@ export function CartDrawer() {
   // Free shipping is quoted off the GROSS subtotal (matches the cart page + server).
   const quote = shippingQuote(currency, Math.round(subtotal * 100));
   const remaining = quote.remainingCents / 100;
+  const gate = orderMinimum(currency, promo.totalAfterDiscountCents);
 
   // Bundle nudge — reinforce "Buy 2, Get 2 Free" at the moment items are added.
   const totalUnits = items.reduce((n, i) => n + i.quantity, 0);
@@ -142,13 +144,20 @@ export function CartDrawer() {
                 </>
               )}
             </p>
-            {/* Free-shipping nudge so the buyer always knows where they stand */}
-            <p className="flex items-center gap-1.5 text-xs font-semibold text-[var(--foreground)]/70">
-              <Truck className="h-3.5 w-3.5 text-[var(--primary)]" />
-              {quote.qualifiesFree
-                ? "You've unlocked free shipping! 🎉"
-                : `Add ${formatPrice(remaining, currency)} for free shipping`}
-            </p>
+            {gate.qualifies ? (
+              <p className="flex items-center gap-1.5 text-xs font-semibold text-[var(--foreground)]/70">
+                <Truck className="h-3.5 w-3.5 text-[var(--primary)]" />
+                {quote.qualifiesFree
+                  ? "You've unlocked free shipping! 🎉"
+                  : `Add ${formatPrice(remaining, currency)} for free shipping`}
+              </p>
+            ) : (
+              <ShippingMinimumNotice
+                currency={currency}
+                countedCents={promo.totalAfterDiscountCents}
+                variant="drawer"
+              />
+            )}
             {/* Savings line — only when a promotion is actually reducing the total. */}
             {discount > 0 && (
               <div className="flex items-center justify-between text-xs font-bold text-[var(--primary)]">
@@ -172,7 +181,7 @@ export function CartDrawer() {
               onClick={close}
               className="btn-candy flex w-full items-center justify-center gap-2 py-3"
             >
-              View bag & checkout
+              {gate.qualifies ? "View bag & checkout" : "View bag"}
             </Link>
           </div>
         )}

@@ -25,7 +25,7 @@ import { isBlogGenConfigured } from "@/lib/blog/generate";
 import { runBlogGeneration, BLOG_CRON_BATCH } from "@/lib/blog/engine";
 
 export const runtime = "nodejs";
-// Article writing is one chat call, but Nano Banana Pro hero generation polls
+// Article writing is one chat call, but the Cursor image model hero generation polls
 // the KIE gateway for up to ~2-3 min — give the run generous headroom.
 export const maxDuration = 300; // seconds (Vercel Pro allows up to 300)
 

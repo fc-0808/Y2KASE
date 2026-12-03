@@ -26,9 +26,13 @@ import path from "node:path";
 import { v2 as cloudinary } from "cloudinary";
 import { neon } from "@neondatabase/serverless";
 import { drizzle } from "drizzle-orm/neon-http";
-import { eq } from "drizzle-orm";
 import * as schema from "../src/lib/db/schema";
 import { generateProductCopy, slugify, copyModelName } from "../src/lib/ai";
+import {
+  allocateProductHandle,
+  productHandleBase,
+} from "../src/lib/catalog/product-handle";
+import { takenProductHandles } from "../src/lib/catalog/product-slug";
 
 const { products, productImages } = schema;
 
@@ -86,22 +90,11 @@ async function uploadToCloudinary(filePath: string, folder: string): Promise<{
   return { url: res.secure_url, publicId: res.public_id };
 }
 
-async function uniqueSlug(
-  db: ReturnType<typeof drizzle<typeof schema>>,
-  base: string,
-): Promise<string> {
-  let slug = base || "product";
-  let n = 1;
-   
-  while (true) {
-    const existing = await db.query.products.findFirst({
-      where: eq(products.slug, slug),
-      columns: { id: true },
-    });
-    if (!existing) return slug;
-    n += 1;
-    slug = `${base}-${n}`;
-  }
+async function uniqueSlug(base: string): Promise<string> {
+  return allocateProductHandle(
+    productHandleBase(base || "product"),
+    await takenProductHandles(),
+  );
 }
 
 async function main() {
@@ -117,7 +110,6 @@ async function main() {
   }
 
   const databaseUrl = requireEnv("DATABASE_URL");
-  requireEnv("OPENAI_API_KEY");
   cloudinary.config({
     cloud_name: requireEnv("CLOUDINARY_CLOUD_NAME"),
     api_key: requireEnv("CLOUDINARY_API_KEY"),
@@ -150,7 +142,7 @@ async function main() {
       );
       console.log(`  AI title: ${copy.title}`);
 
-      const slug = await uniqueSlug(db, slugify(copy.title));
+      const slug = await uniqueSlug(copy.title);
 
       const [product] = await db
         .insert(products)

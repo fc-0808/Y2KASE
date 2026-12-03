@@ -1,5 +1,42 @@
 @import "tailwindcss";
 
+/*
+ * Brand faces are declared here, not through next/font class hashes.
+ * The production HTML and the font stylesheet were shipping different
+ * hashes, so every variable resolved empty and the browser drew a thin
+ * default face. A family name in this file cannot drift from the HTML.
+ * Each file is one cut. The weight range keeps a bolder request on this
+ * face. A static file has no lighter master, so it cannot draw a thin one.
+ */
+@font-face {
+  font-family: "Y2K Nunito";
+  src: url("./fonts/nunito-400.woff2") format("woff2");
+  font-weight: 400 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Y2K Baloo";
+  src: url("./fonts/baloo-500.woff2") format("woff2");
+  font-weight: 500 800;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Y2K Pixel";
+  src: url("./fonts/pixel-400.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Y2K Geist Mono";
+  src: url("./fonts/geist-400.woff2") format("woff2");
+  font-weight: 400 600;
+  font-style: normal;
+  font-display: swap;
+}
+
 /* ─────────────────────────────────────────────────────────────────────────
    Y2KASE — brand design system
    Aesthetic: Y2K + kawaii + holographic. Bubblegum-pink pixel wordmark,
@@ -33,6 +70,11 @@
 
   --border: #f1d3ec;
   --ring: #ff3ea5;
+
+  --font-nunito: "Y2K Nunito", ui-sans-serif, system-ui, sans-serif;
+  --font-baloo: "Y2K Baloo", ui-sans-serif, system-ui, sans-serif;
+  --font-pixel: "Y2K Pixel", ui-monospace, monospace;
+  --font-geist-mono: "Y2K Geist Mono", ui-monospace, monospace;
 
   /*
    * How much of the viewport's bottom edge is currently claimed by a fixed
@@ -93,7 +135,7 @@
 
   --font-sans: var(--font-nunito);
   --font-display: var(--font-baloo);
-  --font-pixel: var(--font-pixel);
+  --font-pixel: "Y2K Pixel", ui-monospace, monospace;
   --font-mono: var(--font-geist-mono);
 
   --radius-xl2: 1.25rem;
@@ -103,19 +145,20 @@
   border-color: var(--border);
 }
 
-/* Prevent any element (e.g. the off-canvas cart drawer parked at
-   translate-x-full, decorative blobs, wide tables) from creating horizontal
-   page scroll on mobile. `clip` is used instead of `hidden` because it does NOT
-   establish a scroll container, so the sticky site header keeps sticking to the
-   viewport. The root-element overflow is propagated to the viewport, which is
-   exactly what we want here.
+/* Sideways clip lives on `body`, not `html`.
+   `overflow-x: clip` on the root makes iOS Safari the scroll container.
+   After the address bar collapses and comes back, the visual viewport stays
+   shifted down while the scroll position is already 0. The sticky header
+   then covers the top of the product photo, and there is no further upward
+   scroll. With the root overflow left visible, a non-visible body overflow
+   is propagated to the viewport and the document still scrolls normally.
 
    The flat brand base colour lives here rather than on `body` so the canvas is
    painted by the root element. That leaves `body` background-free, which is what
    lets the ambient gradient layer below sit behind all page content. */
 html {
-  overflow-x: clip;
   background-color: var(--background);
+  scroll-padding-top: var(--storefront-header-h);
 }
 
 /* Branded long-form content (policies, about, FAQ). First-party HTML only. */
@@ -186,19 +229,50 @@ html {
 }
 
 body {
+  overflow-x: clip;
   color: var(--foreground);
   font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
-  min-height: 100dvh;
+  /* `svh` does not change when the mobile URL bar shows or hides. `dvh`
+     does, and that resize was anchoring the scroll so the top of the
+     product photo stayed above the reachable area. */
+  min-height: 100svh;
   /* Keeps the footer clear of a page-owned fixed action bar. */
   padding-bottom: var(--bottom-bar-h, 0px);
 }
 
 /*
- * The product photo frame sizes itself in ProductGallery with width-based
- * padding, not aspect-ratio and not container-type: size. Both of those
- * collapse to a zero-height box on iPhone Safari when the photo is taken out
- * of flow, which leaves only the thumbnail row on screen.
+ * Product photo frame. Height comes from the container's inline size
+ * (`100cqw / ratio`), not from percentage padding and not from aspect-ratio
+ * on a flex item.
+ *
+ * Percentage padding-bottom is specified against the containing block's
+ * width, but iPhone Safari resolves it against the column's height when the
+ * box is a stretched flex item with height 0. A desktop window emulating a
+ * phone does not, so the same page shows the title there and hides it on a
+ * real iPhone. `container-type: size` and aspect-ratio on that flex item
+ * collapse the frame to 0 instead.
+ *
+ * Below `lg`, the frame also stops at the small viewport minus the header,
+ * the breadcrumb, the thumbnail row, the title block and the buy bar. `svh`
+ * is the height with Safari's bars showing, which is the first screen a
+ * shopper actually gets.
  */
+.pdp-stage-wrap {
+  container-type: inline-size;
+  /* A ratio update must not anchor the page scroll. Anchoring here is what
+     left the top of the photo above the reachable scroll position. */
+  overflow-anchor: none;
+}
+.pdp-stage {
+  height: calc(100cqw / var(--pdp-frame, 0.75));
+}
+@media (max-width: 1023px) {
+  .pdp-stage {
+    max-height: calc(
+      100svh - var(--storefront-header-h) - 17rem
+    );
+  }
+}
 
 /*
  * Ambient brand wash — the three pastel blobs behind every page.

@@ -7,6 +7,12 @@
  * Keep `hello@y2kase.com` and the brand voice consistent across all docs.
  */
 
+import {
+  formatOrderMinimum,
+  formatShippingFlat,
+  formatShippingThreshold,
+  STORE_CURRENCY,
+} from "@/lib/pricing";
 import { SUPPORT_EMAIL } from "@/lib/support/constants";
 import { SHIPPING_REGIONS, shippingDays } from "@/lib/shipping";
 
@@ -25,6 +31,13 @@ const SHIPPING_TABLE_ROWS = SHIPPING_REGIONS.map(
   (region) =>
     `<tr><td>${region.label}</td><td>${shippingDays(region)}</td></tr>`,
 ).join("\n");
+
+const SHIPPING_CURRENCY_LABEL: Record<string, string> = {
+  USD: "US dollars",
+  CAD: "Canadian dollars",
+  HKD: "Hong Kong dollars",
+  CNY: "Chinese yuan",
+};
 
 export const LEGAL_DOCS: Record<string, LegalDoc> = {
   "refund-policy": {
@@ -54,8 +67,8 @@ export const LEGAL_DOCS: Record<string, LegalDoc> = {
     slug: "shipping-policy",
     title: "Shipping Policy",
     description:
-      "Processing times, worldwide delivery, tracking, customs and rates. Most orders go to our main markets, which have published delivery windows.",
-    updated: "2026-10-30",
+      "Minimum order, processing times, worldwide delivery, tracking, customs and rates. Most orders go to our main markets, which have published delivery windows.",
+    updated: "2026-11-24",
     body: `
 <h2>Processing Time</h2>
 <p>Orders are processed within <strong>1–3 business days</strong> after payment confirmation. Orders placed on weekends or public holidays are processed the next business day.</p>
@@ -67,8 +80,10 @@ export const LEGAL_DOCS: Record<string, LegalDoc> = {
 ${SHIPPING_TABLE_ROWS}
 </tbody>
 </table>
+<h2>Minimum Order</h2>
+<p>We ship an order when the merchandise total is at least <strong>${formatOrderMinimum()}</strong>, after any discount and before shipping, in ${SHIPPING_CURRENCY_LABEL[STORE_CURRENCY] ?? STORE_CURRENCY}. Your bag shows how much is left to add, and checkout stays closed until the bag reaches that amount. The same minimum applies in the currency you are shopping in, and it is the same for every destination. Shipping is not included in the minimum.</p>
 <h2>Shipping Rates</h2>
-<p>Shipping is calculated at checkout based on your destination. <strong>Free standard shipping</strong> is available on qualifying orders — you'll see the threshold in your bag.</p>
+<p>Standard shipping is <strong>${formatShippingFlat()}</strong> on orders under <strong>${formatShippingThreshold()}</strong>, and <strong>free</strong> on orders of ${formatShippingThreshold()} or more, in ${SHIPPING_CURRENCY_LABEL[STORE_CURRENCY] ?? STORE_CURRENCY}. Checkout shows the same rule in the currency you are shopping in. The rate is the same for every destination. The delivery window in the table is the one published for those markets.</p>
 <h2>Tracking</h2>
 <p>All orders include a tracking number sent by email once dispatched. You can track your order via the carrier's website.</p>
 <h2>Customs &amp; Duties</h2>
@@ -121,7 +136,7 @@ ${SHIPPING_TABLE_ROWS}
     slug: "terms-of-service",
     title: "Terms of Service",
     description: "The terms you agree to when purchasing from Y2KASE.",
-    updated: "2026-06-04",
+    updated: "2026-11-24",
     body: `
 <p>By purchasing from Y2KASE, you agree to the following terms.</p>
 <h2>Products</h2>
@@ -129,7 +144,7 @@ ${SHIPPING_TABLE_ROWS}
 <h2>Pricing</h2>
 <p>Prices are displayed in your local currency where available. All prices include applicable taxes where required by law. We reserve the right to change prices at any time.</p>
 <h2>Orders &amp; Payment</h2>
-<p>Placing an order is an offer to purchase. Payments are processed securely by <strong>Stripe</strong>. We reserve the right to cancel any order due to pricing errors, stock issues, or suspected fraud. You'll be notified and fully refunded if an order is cancelled.</p>
+<p>Placing an order is an offer to purchase. We accept that offer when the merchandise total is at least <strong>${formatOrderMinimum()}</strong>, after any discount and before shipping. Payments are processed securely by <strong>Stripe</strong>. We reserve the right to cancel any order due to pricing errors, stock issues, or suspected fraud. You'll be notified and fully refunded if an order is cancelled.</p>
 <h2>Intellectual Property</h2>
 <p>All product images, descriptions, and branding are the property of Y2KASE or used under license. You may not reproduce or distribute our content without written permission.</p>
 <h2>Character Licensing</h2>

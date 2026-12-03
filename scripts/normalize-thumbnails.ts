@@ -63,11 +63,6 @@ type Result = {
 
 async function main() {
   if (!process.env.DATABASE_URL) throw new Error("DATABASE_URL is not set.");
-  if (!process.env.KIE_API_KEY && !process.env.GEMINI_API_KEY) {
-    throw new Error(
-      "No cleanup engine configured. Set KIE_API_KEY (Nano Banana Pro) in .env.local.",
-    );
-  }
 
   const products = await db.query.products.findMany({
     columns: { slug: true, title: true },
@@ -135,7 +130,7 @@ async function main() {
 
     try {
       // Same gate as the admin queue: a clean paper-white shot is framed
-      // locally. Hands and scenes still pay for Nano Banana Pro.
+      // locally. Hands and scenes still pay for the Cursor image model.
       const local = await findLocalFrame(
         candidates.map((c) => ({ url: c.url, score: c.score })),
       );

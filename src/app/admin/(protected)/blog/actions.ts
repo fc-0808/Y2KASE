@@ -53,7 +53,10 @@ function revalidateBlog(slug?: string): void {
 export async function generateNow(max = 1): Promise<BlogActionResult> {
   if (!(await guard())) return { ok: false, message: "Not authorized." };
   if (!isBlogGenConfigured()) {
-    return { ok: false, message: "OPENAI_API_KEY is not set." };
+    return {
+      ok: false,
+      message: "External AI models and API keys are not used.",
+    };
   }
 
   const res = await runBlogGeneration({ max: Math.min(3, Math.max(1, max)) });
@@ -92,7 +95,10 @@ export async function generateFromKeyword(input: {
 }): Promise<BlogActionResult> {
   if (!(await guard())) return { ok: false, message: "Not authorized." };
   if (!isBlogGenConfigured()) {
-    return { ok: false, message: "OPENAI_API_KEY is not set." };
+    return {
+      ok: false,
+      message: "External AI models and API keys are not used.",
+    };
   }
   const title = input.title.trim();
   if (title.length < 5) {

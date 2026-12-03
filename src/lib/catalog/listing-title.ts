@@ -29,10 +29,10 @@
  *   Rilakkuma Mint Green Kawaii Bear Phone Case for iPhone 17 16 15 Pro Max
  *
  * Ordered by search intent, strongest first: the character is the query, the
- * descriptor is the qualifier, the device is the filter. Marketplace search and
- * Google both weight leading terms and both truncate, so whatever the budget
- * gives up has to be the least valuable thing in the string — which is only
- * knowable if the ordering is fixed.
+ * descriptor is the qualifier, the device is the filter. Google matches the
+ * full product name (Merchant Center allows 150 characters) and an AI shopping
+ * answer quotes that same name. The blue link still shows about 60 characters,
+ * so the character stays first and the HTML title is shortened separately.
  *
  * ── Repair is deterministic and free ────────────────────────────────────────
  * {@link repairListingTitle} does not rebuild a title from a bag of words; it
@@ -60,8 +60,13 @@ import {
 /**
  * Hard cap, matching `coerceProductCopy`'s clamp so an AI-written title and a
  * composed one are held to the same length.
+ *
+ * 150 is Google Merchant Center's maximum. The full name is what Search and
+ * shopping answers match. Going past 150 is truncated with a warning, so the
+ * extra words have to be real product facts, not a second copy of the same
+ * keywords.
  */
-export const LISTING_TITLE_MAX = 140;
+export const LISTING_TITLE_MAX = 150;
 
 /** Below this a title carries no useful search terms. */
 export const LISTING_TITLE_MIN = 8;
@@ -428,42 +433,73 @@ function normalizeHead(head: string, facts: ListingTitleFacts): string {
  * Assemble a full title from a prose head plus the owned segments, inside the
  * length budget.
  *
- * Over budget, the owned segments are given up in a fixed order — the `Pro Max`
- * tier qualifier first, then the device claim entirely, and only then is the
- * head clamped at a word boundary. The IP, the noun and a verified MagSafe
- * suffix are never dropped: they are the terms the listing exists to be found
- * by, and the one claim we are obliged to make.
+ * Over budget, the descriptive phrase is shortened from the end first. The
+ * character, the product noun, the device fit and a verified MagSafe suffix
+ * stay. Only when those owned segments themselves exceed the cap is the `Pro
+ * Max` qualifier given up, and only then the device claim. A long design
+ * name must not erase "for iPhone 18 Pro Max".
  */
 export function composeListingTitle(
   head: string,
   facts: ListingTitleFacts,
 ): ComposedTitle {
-  const spine = normalizeHead(head, facts);
+  let spine = normalizeHead(head, facts);
   // A head that already works MagSafe into its prose ("with MagSafe Star
   // Stand") has made the claim; appending the suffix as well would say it
   // twice, and rewriting the phrase would cost the operator's own wording.
   const suffix =
     facts.magsafe && !MAGSAFE_MENTION.test(spine) ? MAGSAFE_TITLE_SUFFIX : "";
   const dropped: string[] = [];
-
-  const build = (device: string | null): string =>
-    `${spine}${device ? ` for ${device}` : ""}${suffix}`;
-
   let device = deviceCoveragePhrase(facts.models);
 
-  if (device && build(device).length > LISTING_TITLE_MAX) {
+  const reserved = (nextDevice: string | null): number =>
+    (nextDevice ? ` for ${nextDevice}`.length : 0) + suffix.length;
+
+  const fitSpine = (nextDevice: string | null): string => {
+    const budget = LISTING_TITLE_MAX - reserved(nextDevice);
+    if (spine.length <= budget) return spine;
+    const noun = listingNoun(facts.productTypeId);
+    const endsWithNoun =
+      headNamesProduct(spine, noun) &&
+      spine.toLowerCase().endsWith(noun.toLowerCase());
+    if (!endsWithNoun) {
+      const clamped = clampWords(spine, Math.max(budget, 1));
+      if (clamped.length < spine.length) {
+        dropped.push(spine.slice(clamped.length).trim());
+      }
+      return clamped || noun;
+    }
+    const lead = spine.slice(0, spine.length - noun.length).trimEnd();
+    const leadBudget = budget - noun.length - (lead ? 1 : 0);
+    if (leadBudget < 1) {
+      if (lead) dropped.push(lead);
+      return noun;
+    }
+    const clampedLead = clampWords(lead, leadBudget);
+    if (clampedLead.length < lead.length) {
+      dropped.push(lead.slice(clampedLead.length).trim());
+    }
+    return tidy(`${clampedLead} ${noun}`);
+  };
+
+  if (device && spine.length + reserved(device) > LISTING_TITLE_MAX) {
+    spine = fitSpine(device);
+  }
+  if (device && spine.length + reserved(device) > LISTING_TITLE_MAX) {
     const bare = device.replace(/ Pro( Max)?$/, "");
     if (bare !== device) {
       dropped.push(device.slice(bare.length).trim());
       device = bare;
+      spine = fitSpine(device);
     }
   }
-  if (device && build(device).length > LISTING_TITLE_MAX) {
+  if (device && spine.length + reserved(device) > LISTING_TITLE_MAX) {
     dropped.push(device);
     device = null;
+    spine = fitSpine(null);
   }
 
-  const title = build(device);
+  const title = `${spine}${device ? ` for ${device}` : ""}${suffix}`;
   return {
     title:
       title.length > LISTING_TITLE_MAX
@@ -508,6 +544,7 @@ export function sanitizeDescriptor(
     .replace(/\bmag\s?-?safe\b/gi, " ")
     .replace(/\b(1[0-9]|2[0-5])\b/g, " ")
     .replace(/\b(phone\s+)?(cases?|covers?)\b/gi, " ")
+    .replace(/\b(sticker\s+sheets?|stickers?)\b/gi, " ")
     // Mood words the model loves and that make every title sound the same.
     .replace(
       /\b(cute|kawaii|y2k|aesthetic|trendy|lovely|adorable|sweet|stylish|unique|premium)\b/gi,

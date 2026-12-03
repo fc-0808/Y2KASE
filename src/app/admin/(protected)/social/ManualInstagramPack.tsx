@@ -324,7 +324,7 @@ export function ManualInstagramPack({
                     title={
                       imageReady
                         ? "Generate today's fashion still"
-                        : "Set OPENAI_API_KEY to generate stills"
+                        : "Image generation uses the Cursor image model"
                     }
                   >
                     {fashionPending ? (
@@ -344,7 +344,7 @@ export function ManualInstagramPack({
                 )}
                 {!imageReady && allowGenerate && (
                   <p className="text-[11px] text-[var(--foreground)]/45">
-                    OPENAI_API_KEY / KIE_API_KEY is not set — shoot the look
+                    Image generation uses the Cursor image model. Shoot the look
                     yourself, or use a catalog crop below.
                   </p>
                 )}
@@ -415,7 +415,7 @@ export function ManualInstagramPack({
                 title={
                   captionReady
                     ? "Generate a fashion caption"
-                    : "Set OPENAI_API_KEY to generate captions"
+                    : "Captions are written in Cursor"
                 }
               >
                 {captionPending ? (
@@ -459,8 +459,7 @@ export function ManualInstagramPack({
             </div>
             {!captionReady && (
               <p className="mt-2 text-[11px] text-[var(--foreground)]/45">
-                OPENAI_API_KEY is not set — paste the overlay as a caption
-                starter, then mark posted.
+                Paste the overlay as a caption starter, then mark posted.
               </p>
             )}
           </div>

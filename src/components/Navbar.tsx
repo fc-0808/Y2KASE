@@ -6,7 +6,12 @@ import { useEffect, useId, useRef, useState } from "react";
 import { ShoppingBag, Search, ChevronDown, Menu, X, ArrowRight } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useCart, cartCount } from "@/lib/store/cart";
-import { DEVICE_FAMILIES, deviceBrowseHref, deviceIsLive } from "@/lib/catalog/devices";
+import {
+  DEVICE_FAMILIES,
+  STATIONERY_PATH,
+  deviceBrowseHref,
+  deviceIsLive,
+} from "@/lib/catalog/devices";
 import { MAGSAFE_FACETS, magsafeFacetHref } from "@/lib/catalog/magsafe";
 import { MAGNETIC_RING_SLUG, ORIGINALS_SLUG } from "@/lib/catalog/collections-config";
 import { Wordmark } from "@/components/brand/Decor";
@@ -277,9 +282,19 @@ function DevicesPanel({
       <div className="grid grid-cols-2 gap-x-10 gap-y-8 lg:grid-cols-4">
         {DEVICE_FAMILIES.map((family) => (
           <div key={family.id}>
-            <p className="mb-3 border-b border-[var(--border)] pb-2.5 font-pixel text-[10px] uppercase tracking-tight text-[var(--primary)]">
-              {family.label}
-            </p>
+            {family.browseRoot === "stationery" ? (
+              <Link
+                href={STATIONERY_PATH}
+                onClick={onNavigate}
+                className="mb-3 block border-b border-[var(--border)] pb-2.5 font-pixel text-[10px] uppercase tracking-tight text-[var(--primary)] hover:underline"
+              >
+                {family.label}
+              </Link>
+            ) : (
+              <p className="mb-3 border-b border-[var(--border)] pb-2.5 font-pixel text-[10px] uppercase tracking-tight text-[var(--primary)]">
+                {family.label}
+              </p>
+            )}
             <ul>
               {family.devices.map((device) => {
                 const live = deviceIsLive(device, deviceCounts);
@@ -483,7 +498,7 @@ function CollectionsFooter({
   );
 }
 
-type MobileSectionId = "devices" | "brands" | "ring" | "compat";
+type MobileSectionId = "devices" | "stationery" | "brands" | "ring" | "compat";
 
 function MobileMenu({
   brands,
@@ -524,7 +539,11 @@ function MobileMenu({
           onToggle={() => toggleSection("devices")}
         >
           <div className="grid grid-cols-2 gap-1.5 pb-4">
-            {DEVICE_FAMILIES.flatMap((f) => f.devices).map((d) => {
+            {DEVICE_FAMILIES.filter(
+              (family) => (family.browseRoot ?? "devices") === "devices",
+            )
+              .flatMap((family) => family.devices)
+              .map((d) => {
               const live = deviceIsLive(d, deviceCounts);
               return (
               <Link
@@ -541,6 +560,40 @@ function MobileMenu({
               </Link>
               );
             })}
+          </div>
+        </MobileAccordion>
+
+        <MobileAccordion
+          title="Stationery"
+          open={openSection === "stationery"}
+          onToggle={() => toggleSection("stationery")}
+        >
+          <div className="grid grid-cols-2 gap-1.5 pb-4">
+            <Link
+              href={STATIONERY_PATH}
+              className="flex items-center justify-between gap-2 rounded-xl bg-[var(--card)] px-3.5 py-2.5 text-sm font-bold"
+            >
+              All stationery
+            </Link>
+            {DEVICE_FAMILIES.filter((family) => family.browseRoot === "stationery")
+              .flatMap((family) => family.devices)
+              .map((d) => {
+                const live = deviceIsLive(d, deviceCounts);
+                return (
+                  <Link
+                    key={d.id}
+                    href={deviceBrowseHref(d, deviceCounts)}
+                    className="flex items-center justify-between gap-2 rounded-xl bg-[var(--card)] px-3.5 py-2.5 text-sm font-bold"
+                  >
+                    {d.label}
+                    {!live && (
+                      <span className="rounded-full bg-[var(--muted)] px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-[var(--foreground)]/45">
+                        Soon
+                      </span>
+                    )}
+                  </Link>
+                );
+              })}
           </div>
         </MobileAccordion>
 

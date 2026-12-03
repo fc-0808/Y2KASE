@@ -239,6 +239,8 @@ export const BRAND_KNOWLEDGE: BrandKnowledge[] = [
       { id: "minnie-mouse", name: "Minnie Mouse", aliases: ["minnie"] },
       { id: "stitch", name: "Stitch", aliases: ["lilo and stitch"] },
       { id: "winnie-the-pooh", name: "Winnie the Pooh", aliases: ["pooh"] },
+      { id: "marie", name: "Marie", aliases: ["aristocats"] },
+      { id: "olaf", name: "Olaf", aliases: ["snowgie"] },
     ],
     colorMarkers: ["mouse ears", "blue alien"],
   },
@@ -266,6 +268,22 @@ export const BRAND_KNOWLEDGE: BrandKnowledge[] = [
     aliases: ["crayon shin chan", "shin chan", "shinchan"],
     characters: [{ id: "shin-chan", name: "Shin-chan", aliases: ["shin chan"] }],
     colorMarkers: ["cartoon boy"],
+  },
+  {
+    id: "sumikko-gurashi",
+    brand: "Sumikko Gurashi",
+    aliases: ["sumikko", "sumikkogurashi"],
+    characters: [
+      { id: "shirokuma", name: "Shirokuma", aliases: ["white bear"] },
+    ],
+    colorMarkers: ["corner creature"],
+  },
+  {
+    id: "xiaoman",
+    brand: "Xiaoman",
+    aliases: ["xiaoman"],
+    characters: [{ id: "xiaoman", name: "Xiaoman" }],
+    colorMarkers: ["big eyed girl"],
   },
   {
     id: "toy-story",

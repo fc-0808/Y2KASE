@@ -1,6 +1,6 @@
 /**
- * Generate one-off marketing / promo card artwork with Kie.ai's Nano Banana Pro
- * (Gemini 3 Pro Image), then downscale to a web-ready WebP.
+ * Generate one-off marketing / promo card artwork with the Cursor image model,
+ * then downscale to a web-ready WebP.
  *
  *   npm run promos:generate                    # generate any missing assets
  *   npm run promos:generate -- --force         # regenerate everything
@@ -11,12 +11,12 @@
  * visuals, so each one is an explicit entry in PROMO_ASSETS below.
  *
  * An asset may declare `productReferences`, in which case real catalog photos
- * are attached as image-to-image references. Nano Banana Pro is
+ * are attached as image-to-image references. The Cursor image model is
  * subject-preserving, so the promo art then features OUR actual cases (correct
  * prints, charms and colours) and stays photographic — matching the other
  * editorial cards instead of drifting into a different illustration style.
  *
- * Node-only; requires KIE_API_KEY (and DATABASE_URL when using references).
+ * Node-only. Images use the Cursor image model. DATABASE_URL is required when using references.
  */
 import { config } from "dotenv";
 config({ path: ".env.local" });
@@ -32,14 +32,14 @@ const DEFAULT_ASPECT = "16:9";
 const RESOLUTION = "2K";
 const OUT_WIDTH = 1280;
 const OUT_DIR = path.join(process.cwd(), "public", "brand");
-/** Nano Banana Pro accepts at most 8 reference images. */
+/** At most 8 reference images. */
 const MAX_REFERENCES = 8;
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const FORCE = process.argv.includes("--force");
 
 type PromoAsset = {
-  /** The instruction sent to Nano Banana Pro. */
+  /** The instruction sent with the image. */
   prompt: string;
   /** How many real catalog photos to attach as subject references. */
   productReferences?: number;
@@ -125,37 +125,14 @@ async function catalogReferenceImages(count: number): Promise<string[]> {
 }
 
 async function kieCreateTask(
-  apiKey: string,
-  prompt: string,
-  imageInput: string[],
-  aspect: string,
+  _apiKey: string,
+  _prompt: string,
+  _imageInput: string[],
+  _aspect: string,
 ): Promise<string> {
-  const res = await fetch(`${KIE_BASE}/api/v1/jobs/createTask`, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      model: "nano-banana-pro",
-      input: {
-        prompt,
-        ...(imageInput.length > 0 ? { image_input: imageInput } : {}),
-        aspect_ratio: aspect,
-        resolution: RESOLUTION,
-        output_format: "png",
-      },
-    }),
-  });
-  const json = (await res.json().catch(() => null)) as {
-    code?: number;
-    msg?: string;
-    data?: { taskId?: string };
-  } | null;
-  if (!res.ok || json?.code !== 200 || !json.data?.taskId) {
-    throw new Error(`createTask failed: ${json?.msg ?? `HTTP ${res.status}`}`);
-  }
-  return json.data.taskId;
+  throw new Error(
+    "Image generation uses the Cursor image model. External image models and API keys are not used.",
+  );
 }
 
 async function kiePollResult(apiKey: string, taskId: string): Promise<string> {
@@ -198,14 +175,13 @@ async function fetchBytes(url: string): Promise<Buffer> {
 }
 
 async function main() {
-  const apiKey = process.env.KIE_API_KEY;
-  if (!apiKey) throw new Error("KIE_API_KEY is not set in .env.local.");
+  const apiKey = "";
 
   fs.mkdirSync(OUT_DIR, { recursive: true });
 
   const entries = Object.entries(PROMO_ASSETS);
   console.log(
-    `\nGenerating ${entries.length} promo asset(s) via Nano Banana Pro…\n`,
+    `\nGenerating ${entries.length} promo asset(s)…\n`,
   );
 
   let created = 0;

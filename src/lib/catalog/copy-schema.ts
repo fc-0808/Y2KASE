@@ -12,8 +12,7 @@
  * burnt-in Chinese marketing text and the folders are named in Chinese. Feed
  * that to a model and it will happily answer in Chinese, because matching the
  * language of the input is the statistically "correct" continuation — the effect
- * is strongest on Chinese-trained models, which is why copy generation runs on
- * `OPENAI_TEXT_MODEL` rather than the cheap open-weight `OPENAI_VISION_MODEL`.
+ * is strongest on Chinese-trained models.
  * Neither the model choice nor the prompt is a guarantee, so the storefront's
  * English-only promise is enforced here, in code.
  *
@@ -174,7 +173,8 @@ export class InvalidProductCopyError extends Error {
 // Field normalisation
 // ─────────────────────────────────────────────────────────────────────────────
 
-const MAX_TITLE_CHARS = 140;
+/** Same ceiling as `LISTING_TITLE_MAX`. This file cannot import that module. */
+const MAX_TITLE_CHARS = 150;
 const MAX_DESCRIPTION_CHARS = 2000;
 const MAX_ALT_TEXT_CHARS = 120;
 const MAX_MATERIALS_CHARS = 120;

@@ -2,7 +2,7 @@
  * Product-thumbnail framing.
  *
  * Takes a product image that already sits on a plain white background (produced
- * by the Nano Banana Pro cleanup step) and standardizes the FRAMING: trims the
+ * by the the Cursor image model cleanup step) and standardizes the FRAMING: trims the
  * white margin to the product's true bounding box, then centers it with uniform
  * padding on a portrait canvas whose aspect matches the storefront grid card.
  *
@@ -52,6 +52,12 @@ export type NormalizeOptions = {
   background?: { r: number; g: number; b: number; alpha: number };
   /** WebP quality (1–100). */
   quality?: number;
+  /**
+   * Trim a flat white border before scaling. Leave this on for a generated
+   * shot. Turn it off when the input is already the product's true edge —
+   * a near-white Duo case would otherwise be eaten down to its dark print.
+   */
+  trim?: boolean;
 };
 
 const DEFAULTS = {
@@ -60,6 +66,7 @@ const DEFAULTS = {
   padding: DEFAULT_PADDING,
   background: PRODUCT_SURFACE,
   quality: 82,
+  trim: true,
 } satisfies Required<NormalizeOptions>;
 
 /**
@@ -89,11 +96,15 @@ export async function composeOnCanvas(
 
   // Trim the flat white border down to the product's real bounding box so every
   // product is scaled by its own size. Falls back to the untrimmed image.
-  let subject: Buffer;
-  try {
-    subject = await sharp(input).trim({ threshold: 15 }).toBuffer();
-  } catch {
-    subject = input;
+  // A caller that already cropped to the product edge skips this: threshold 15
+  // treats a white or clear case rim as margin and slices it off.
+  let subject: Buffer = input;
+  if (options.trim !== false) {
+    try {
+      subject = await sharp(input).trim({ threshold: 15 }).toBuffer();
+    } catch {
+      subject = input;
+    }
   }
 
   const resized = await sharp(subject)

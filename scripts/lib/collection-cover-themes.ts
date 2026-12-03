@@ -89,7 +89,7 @@ export function hasBespokeCoverTheme(slug: string): boolean {
   return Object.prototype.hasOwnProperty.call(COLLECTION_COVER_THEMES, slug);
 }
 
-/** Full Nano Banana prompt for one collection cover. */
+/** Full prompt for one collection cover. */
 export function buildCollectionCoverPrompt(name: string, slug: string): string {
   const theme = collectionCoverTheme(name, slug);
   const letters = name

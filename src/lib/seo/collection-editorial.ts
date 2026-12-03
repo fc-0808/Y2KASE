@@ -37,6 +37,10 @@ const AIRPODS: EditorialLink = {
   href: "/devices/airpods",
   label: "AirPods cases",
 };
+const STICKERS: EditorialLink = {
+  href: "/stationery/stickers",
+  label: "Stickers",
+};
 const MAGSAFE: EditorialLink = {
   href: "/collections/magsafe",
   label: "MagSafe phone cases",
@@ -352,6 +356,9 @@ function withDeviceRelated(
   }
   if (ids.includes("airpods") && slug !== "magsafe") {
     related = uniqueRelated([AIRPODS, ...related]);
+  }
+  if (ids.includes("stickers") && slug !== "magsafe") {
+    related = uniqueRelated([STICKERS, ...related]);
   }
   return { paragraphs: editorial.paragraphs, related };
 }

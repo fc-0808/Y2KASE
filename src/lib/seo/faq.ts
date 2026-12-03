@@ -11,7 +11,7 @@ import {
   SHIPPING_ESTIMATE_SUMMARY,
 } from "@/lib/shipping";
 import { ROUTES } from "@/lib/routes";
-import { IPHONE_FIT } from "@/lib/pricing";
+import { formatOrderMinimum, IPHONE_FIT } from "@/lib/pricing";
 import {
   AIRPODS_4_5,
   AIRPODS_SHARED_FIT_NOTE,
@@ -42,7 +42,11 @@ export const FAQ_SECTIONS: FaqSection[] = [
       },
       {
         question: "Where does Y2KASE ship?",
-        answer: `${SHIPPING_COVERAGE_SUMMARY} Available rates and any free-shipping threshold appear at checkout.`,
+        answer: `${SHIPPING_COVERAGE_SUMMARY} Available rates, the shipping minimum, and any free-shipping threshold appear in your bag and on our Shipping Policy.`,
+      },
+      {
+        question: "Is there a minimum order to ship?",
+        answer: `Yes. We ship when the merchandise in your bag is at least ${formatOrderMinimum()}, after any discount and before shipping. Your bag shows exactly how much to add, and checkout stays closed until then. See our Shipping Policy for rates and delivery times.`,
       },
     ],
   },

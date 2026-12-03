@@ -8,6 +8,7 @@ import { getProductForAdmin } from "@/lib/products";
 import { resolveBroadcastCoupon } from "@/lib/promotions";
 import {
   generateMarketingCopy,
+  isMarketingAiConfigured,
   type MarketingTone,
 } from "@/lib/marketing/ai";
 import {
@@ -228,8 +229,11 @@ export async function generateCampaignDraft(input: {
   currentDraft: unknown;
 }): Promise<GenerateCampaignResult> {
   if (!(await admin())) return { ok: false, message: "Not authorized." };
-  if (!process.env.OPENAI_API_KEY) {
-    return { ok: false, message: "OPENAI_API_KEY is not configured." };
+  if (!isMarketingAiConfigured()) {
+    return {
+      ok: false,
+      message: "External AI models and API keys are not used.",
+    };
   }
 
   const campaignType = CAMPAIGN_TYPES.includes(input.campaignType as CampaignType)

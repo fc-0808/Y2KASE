@@ -26,9 +26,11 @@ import { MAGSAFE_TAG } from "@/lib/catalog/magsafe";
 import {
   brandTerms,
   characterTerms,
+  classifyBrandContext,
   excludedCollectionSlugs,
   isOperatorConfirmed,
 } from "@/lib/catalog/brands";
+import { textContradictsListing } from "@/lib/catalog/product-handle";
 import { ensureBrandRegistry } from "@/lib/catalog/brand-registry";
 import {
   classifyCharacterBrand,
@@ -593,6 +595,65 @@ export async function scrubExcludedIdentity(
   const tags = row.tags
     .map((tag) => stripIdentityTerms(tag, terms))
     .filter((tag) => tag.length > 0);
+  const sameTags =
+    tags.length === row.tags.length &&
+    tags.every((tag, index) => tag === row.tags[index]);
+  if (description === row.description && sameTags) return false;
+
+  await db
+    .update(products)
+    .set({
+      ...(description !== row.description ? { description } : {}),
+      ...(!sameTags ? { tags } : {}),
+      updatedAt: new Date(),
+    })
+    .where(eq(products.id, productId));
+  return true;
+}
+
+/**
+ * Remove a character the listing does not name from its description and tags.
+ *
+ * The chips under the title are real links (`/products?tag=cinnamoroll`).
+ * Leaving that chip on an Usahana page tells the shopper, and the next
+ * crawler, that the product is someone else. Same test as the public URL.
+ */
+export async function scrubForeignIdentity(
+  productId: number,
+): Promise<boolean> {
+  // Caller loads the registry first. Usahana and the other saved brands are
+  // invisible until then, and doing it once per listing made a catalog pass
+  // reread the whole vocabulary hundreds of times.
+  const row = await db.query.products.findFirst({
+    where: eq(products.id, productId),
+    columns: {
+      title: true,
+      description: true,
+      tags: true,
+      brandName: true,
+      characterName: true,
+      brandEvidence: true,
+    },
+  });
+  if (!row) return false;
+
+  const basis = {
+    title: row.title,
+    brandName: row.brandName,
+    characterName: row.characterName,
+    brandEvidence: row.brandEvidence,
+  };
+  const tags = row.tags.filter((tag) => !textContradictsListing(tag, basis));
+  let description = row.description;
+  if (description && textContradictsListing(description, basis)) {
+    const found = classifyBrandContext([description]);
+    const terms = [
+      ...(found.characterId ? characterTerms(found.characterId) : []),
+      ...(found.brandId ? brandTerms(found.brandId) : []),
+    ];
+    description = stripIdentityTerms(description, terms);
+  }
+
   const sameTags =
     tags.length === row.tags.length &&
     tags.every((tag, index) => tag === row.tags[index]);

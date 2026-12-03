@@ -3,6 +3,7 @@ import { CartDrawerLoader } from "@/components/CartDrawerLoader";
 import { CartRecoveryPopLoader } from "@/components/CartRecoveryPopLoader";
 import { EmailCapturePopLoader } from "@/components/EmailCapturePopLoader";
 import { Footer } from "@/components/Footer";
+import { IosScrollTop } from "@/components/IosScrollTop";
 import { SiteHeader } from "@/components/SiteHeader";
 import { SupportWidgetLoader } from "@/components/support/SupportWidgetLoader";
 import { MarketingAnalytics } from "@/components/analytics/MarketingAnalytics";
@@ -22,6 +23,7 @@ export default function StorefrontLayout({
 }>) {
   return (
     <>
+      <IosScrollTop />
       <SiteHeader />
       <main className="flex-1">{children}</main>
       <Footer />

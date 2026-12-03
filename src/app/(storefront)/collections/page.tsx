@@ -9,9 +9,9 @@ import { getDeviceFacetCounts, getMagsafeFacetCounts } from "@/lib/products";
 import { MAGSAFE_FACETS, magsafeFacetHref } from "@/lib/catalog/magsafe";
 import {
   allDevices,
-  catalogHasMultipleDevices,
   deviceBrowseHref,
   deviceFilterLabel,
+  familyOfDevice,
 } from "@/lib/catalog/devices";
 import { MAGNETIC_RING_SLUG, ORIGINALS_SLUG } from "@/lib/catalog/collections-config";
 import {
@@ -89,9 +89,11 @@ export default async function CollectionsIndexPage({
     ]);
   const sort = parseDirectorySort(sortParam);
   const stockedDevices = allDevices().filter(
-    (device) => (deviceCounts[device.id] ?? 0) > 0,
+    (device) =>
+      (deviceCounts[device.id] ?? 0) > 0 &&
+      (familyOfDevice(device.id)?.browseRoot ?? "devices") === "devices",
   );
-  const showDevicePills = catalogHasMultipleDevices(deviceCounts);
+  const showDevicePills = stockedDevices.length > 1;
 
   // Stocked-or-featured mirrors the header's rule, so the index never links to
   // a collection page the mega-menu has already hidden.

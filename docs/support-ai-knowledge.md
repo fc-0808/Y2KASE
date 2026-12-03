@@ -124,13 +124,19 @@ United Kingdom, Canada, Australia, New Zealand, Germany, France and the
 Netherlands. Do not quote a longer window, and do not mention shipping to
 Hong Kong. Do not promise express delivery.
 
-Standard shipping is free once the subtotal passes the threshold shown in the
-bag. Below it, a flat rate applies:
+We only ship when the merchandise total — after any discount, before
+shipping — reaches the minimum. Checkout stays closed until then, and the
+bag shows how much is left to add. A single charm is under the line; adding
+another item (or choosing a case) clears it. Shipping is not part of the
+minimum.
 
-- US dollars: free over $35, otherwise $4.99.
-- Canadian dollars: free over $49, otherwise $6.99.
-- Hong Kong dollars: free over $270, otherwise $39.
-- Chinese yuan: free over ¥250, otherwise ¥35.
+- US dollars: minimum $15. Free over $35, otherwise $4.99.
+- Canadian dollars: minimum $21. Free over $49, otherwise $6.99.
+- Hong Kong dollars: minimum $116. Free over $270, otherwise $39.
+- Chinese yuan: minimum ¥107. Free over ¥250, otherwise ¥35.
+
+Standard shipping is free once the subtotal passes the threshold shown in the
+bag. Below it, and at or above the minimum, the flat rate applies.
 
 If a shopper asks where we ship, say we ship worldwide and that most orders
 go to the United States, the United Kingdom, Canada, Australia, New Zealand,

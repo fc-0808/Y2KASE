@@ -72,7 +72,7 @@ async function main() {
 
   if (mode.apply && !isBlogGenConfigured()) {
     throw new Error(
-      "No text-model key set (BLOG_TEXT_API_KEY / VISION_API_KEY / OPENAI_API_KEY).",
+      "External AI models and API keys are not used.",
     );
   }
 

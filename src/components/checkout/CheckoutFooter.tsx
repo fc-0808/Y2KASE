@@ -5,11 +5,12 @@ import { Lock } from "lucide-react";
 const LEGAL_LINKS = [
   { href: "/policies/privacy-policy", label: "Privacy Policy" },
   { href: "/policies/terms-of-service", label: "Terms of Service" },
+  { href: "/policies/shipping-policy", label: "Shipping Policy" },
   { href: "/policies/refund-policy", label: "Refund Policy" },
 ] as const;
 
 /**
- * Minimal checkout footer — copyright, the three policies a buyer may want to
+ * Minimal checkout footer — copyright, the policies a buyer may want to
  * check before paying, and a quiet SSL reassurance.
  *
  * Deliberately centred and muted: it must reassure without ever competing with

@@ -23,10 +23,12 @@
  *   • missing_ip — the product is classified as a character the title never
  *     names, so the listing cannot be found by the one term that would sell it.
  *
- * Slugs are never touched: they are the public URLs and the keys in every index
- * already submitted. Collection membership IS re-derived for each repaired
- * product, because a title fix that leaves the product filed under its old,
- * wrong classification has only done half the job.
+ * A repaired title does not move the public URL on its own. After the write,
+ * handle alignment retires the URL only when it names a different product
+ * than the new title, and keeps a permanent redirect. Collection membership
+ * IS re-derived for each repaired product, because a title fix that leaves
+ * the product filed under its old, wrong classification has only done half
+ * the job.
  */
 import { config } from "dotenv";
 config({ path: ".env.local" });
@@ -37,6 +39,7 @@ import { products } from "../src/lib/db/schema";
 import { MODEL_OPTION_NAME } from "../src/lib/pricing";
 import { MAGSAFE_TAG } from "../src/lib/catalog/magsafe";
 import { refileProduct } from "../src/lib/catalog/collection-filing";
+import { alignProductHandle } from "../src/lib/catalog/product-slug";
 import {
   auditListingTitle,
   listingIp,
@@ -167,6 +170,10 @@ async function main() {
       .where(eq(products.id, row.id));
 
     const filing = await refileProduct(row.id);
+    const handle = await alignProductHandle(row.id);
+    if (handle.renamed) {
+      console.log(`    url     /products/${handle.from} → /products/${handle.to}`);
+    }
     if (filing.added.length > 0 || filing.removed.length > 0) {
       console.log(
         `    filed   +[${filing.added.join(", ")}]${

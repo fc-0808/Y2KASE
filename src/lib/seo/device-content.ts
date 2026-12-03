@@ -149,6 +149,35 @@ const DEVICE_SEO: Record<string, DeviceSeo> = {
       actionLabel: "Shop iPhone cases",
     },
   },
+  stickers: {
+    heading: "Stickers",
+    tagline: "Clear character sticker sheets for phones, laptops, bottles and journals.",
+    intro: `Character sticker sheets at Y2KASE — Hello Kitty, Kuromi, My Melody, Cinnamoroll, Chiikawa and friends on clear kiss-cut sheets. Stick them on a phone case, laptop, tumbler or notebook. ${FREE_SHIPPING_OFFER}.`,
+    faqs: [
+      {
+        question: "Are these phone cases?",
+        answer:
+          "No. Sticker sheets are in Stationery. Phone cases stay in the iPhone section.",
+      },
+      {
+        question: "What surfaces do the stickers stick to?",
+        answer:
+          "Smooth surfaces: phone cases, laptops, tumblers, planners and journals. Wipe the surface clean before you apply them.",
+      },
+      {
+        question: "Do I pick a phone model?",
+        answer:
+          "No. Sticker sheets are not cut for a phone model. One sheet fits wherever you want to stick it.",
+      },
+    ],
+    empty: {
+      title: "No sticker sheets yet",
+      detail:
+        "Stickers are their own section, separate from phone cases. Nothing is listed here yet.",
+      actionHref: "/devices/iphone",
+      actionLabel: "Shop iPhone cases",
+    },
+  },
   airpods: {
     heading: "AirPods Cases",
     tagline: `Kawaii and Y2K designs for AirPods and AirPods Pro — ${AIRPODS_SHARED_FIT_NOTE}`,

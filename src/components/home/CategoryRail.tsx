@@ -8,8 +8,8 @@
  * - Tile width is the shelf width used by the product photos, so a collection
  *   and a case line up. Edge arrows stay up whenever that side can still
  *   scroll, so the cropped card reads as a carousel.
- * - Each tile shows a bespoke, on-brand cover image (generated with Nano Banana
- *   Pro, one per collection — see `scripts/generate-collection-covers.ts`) in a
+ * - Each tile shows a bespoke, on-brand cover image (one per collection —
+ *   see `scripts/generate-collection-covers.ts`) in a
  *   16:9 frame that matches the art's aspect, so nothing is cropped. Collections
  *   without a generated cover fall back to a clean accent-gradient tile.
  */

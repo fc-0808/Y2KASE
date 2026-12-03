@@ -24,7 +24,16 @@ import {
   SHIPPING_COUNTRIES,
   SHIPPING_REGIONS,
 } from "@/lib/shipping";
+import { merchantColorValue } from "@/lib/catalog/colors";
+import { googleProductCategoryId } from "@/lib/catalog/merchant";
 import { productTypeLabel } from "@/lib/catalog/product-types";
+import {
+  formatOrderMinimum,
+  formatShippingFlat,
+  formatShippingThreshold,
+  SHIPPING,
+  STORE_CURRENCY,
+} from "@/lib/pricing";
 import {
   absoluteUrl,
   IS_INDEXABLE_DEPLOYMENT,
@@ -220,6 +229,28 @@ export function catalogPageMetadata(args: {
 export const MERCHANT_RETURN_POLICY_ANCHOR = "merchant-return-policy";
 export const SHIPPING_SERVICE_ANCHOR = "standard-shipping";
 
+/** Google Product Taxonomy file named in the July 2026 merchant-listing guide. */
+const GOOGLE_PRODUCT_TAXONOMY =
+  "https://www.google.com/basepages/producttype/taxonomy-with-ids.en-US.txt";
+
+/**
+ * Merchant-defined type plus the Google Product Category already used in the
+ * Shopping feed. Pages without a mapped category keep the text label only.
+ */
+function productCategoryJsonLd(productType: string): unknown[] {
+  const label = productTypeLabel(productType);
+  const code = googleProductCategoryId(productType);
+  if (!code) return [label];
+  return [
+    label,
+    {
+      "@type": "CategoryCode",
+      inCodeSet: GOOGLE_PRODUCT_TAXONOMY,
+      codeValue: code,
+    },
+  ];
+}
+
 const RETURN_POLICY_ID = absoluteUrl(
   `/policies/refund-policy#${MERCHANT_RETURN_POLICY_ANCHOR}`,
 );
@@ -261,13 +292,76 @@ export function merchantReturnPolicyJsonLd(): JsonLdObject {
   };
 }
 
-/** Global delivery policy matching the processing and transit times we publish. */
+/**
+ * Order-value bands for the store currency.
+ *
+ * Checkout charges one flat rate from the shipping minimum up to the
+ * free-shipping threshold, and zero at or above that threshold, in whatever
+ * currency the shopper is using. Orders under the minimum are not accepted,
+ * so they are not given a rate. The public policy states the store-currency
+ * amounts. Bands do not overlap: Google uses the lowest rate when more than
+ * one condition matches, so an open free-shipping band would hide the paid
+ * rate.
+ *
+ * Transit times are attached only to the destinations whose window is
+ * published. The rate does not vary by country, but a 7–14 day promise is
+ * not published for every destination.
+ */
+function standardShippingConditions(): JsonLdObject[] {
+  const currency = STORE_CURRENCY;
+  const rates = SHIPPING[currency];
+  if (!rates) return [];
+  const threshold = rates.freeOverCents / 100;
+  const minimum = rates.minOrderCents / 100;
+  const flat = Number((rates.flatCents / 100).toFixed(2));
+  const paidCeiling = Number((threshold - 0.01).toFixed(2));
+
+  return SHIPPING_REGIONS.flatMap((region) => {
+    const shippingDestination = shippingDestinations(region.countries);
+    const transitTime = servicePeriod(region.minDays, region.maxDays);
+    return [
+      {
+        "@type": "ShippingConditions",
+        shippingDestination,
+        orderValue: {
+          "@type": "MonetaryAmount",
+          minValue: minimum,
+          maxValue: paidCeiling,
+          currency,
+        },
+        shippingRate: {
+          "@type": "MonetaryAmount",
+          value: flat,
+          currency,
+        },
+        transitTime,
+      },
+      {
+        "@type": "ShippingConditions",
+        shippingDestination,
+        orderValue: {
+          "@type": "MonetaryAmount",
+          minValue: threshold,
+          currency,
+        },
+        shippingRate: {
+          "@type": "MonetaryAmount",
+          value: 0,
+          currency,
+        },
+        transitTime,
+      },
+    ];
+  });
+}
+
+/** Global delivery policy matching the processing, rates and transit times we publish. */
 export function shippingServiceJsonLd(): JsonLdObject {
   return {
     "@type": "ShippingService",
     "@id": SHIPPING_SERVICE_ID,
     name: "Y2KASE standard shipping",
-    description: `Tracked delivery worldwide, processed in ${HANDLING_BUSINESS_DAYS.min}–${HANDLING_BUSINESS_DAYS.max} business days. Published transit times cover the markets most orders go to.`,
+    description: `Tracked delivery worldwide, processed in ${HANDLING_BUSINESS_DAYS.min}–${HANDLING_BUSINESS_DAYS.max} business days. We ship orders of ${formatOrderMinimum()} or more, after any discount and before shipping. Standard shipping is ${formatShippingFlat()} on orders under ${formatShippingThreshold()}, and free on orders of ${formatShippingThreshold()} or more. Published transit times cover the markets most orders go to.`,
     fulfillmentType: "https://schema.org/FulfillmentTypeDelivery",
     handlingTime: {
       ...servicePeriod(HANDLING_BUSINESS_DAYS.min, HANDLING_BUSINESS_DAYS.max),
@@ -279,11 +373,31 @@ export function shippingServiceJsonLd(): JsonLdObject {
         "https://schema.org/Friday",
       ],
     },
-    shippingConditions: SHIPPING_REGIONS.map((region) => ({
-      "@type": "ShippingConditions",
-      shippingDestination: shippingDestinations(region.countries),
-      transitTime: servicePeriod(region.minDays, region.maxDays),
-    })),
+    shippingConditions: standardShippingConditions(),
+  };
+}
+
+/**
+ * The shipping and return nodes offers point at by `@id`.
+ *
+ * Google resolves that reference from the policy URL, so the node has to
+ * exist on the policy page, not only inside the homepage store entity.
+ */
+export function policyMerchantJsonLd(slug: string): JsonLdObject | null {
+  const policy =
+    slug === "shipping-policy"
+      ? { hasShippingService: shippingServiceJsonLd() }
+      : slug === "refund-policy"
+        ? { hasMerchantReturnPolicy: merchantReturnPolicyJsonLd() }
+        : null;
+  if (!policy) return null;
+  return {
+    "@context": "https://schema.org",
+    "@type": "OnlineStore",
+    "@id": `${SITE_URL}/#organization`,
+    name: BRAND.name,
+    url: SITE_URL,
+    ...policy,
   };
 }
 
@@ -425,8 +539,9 @@ export function articleJsonLd(args: {
 /**
  * FAQPage machine-readable Q&A.
  *
- * Google limits visible FAQ rich results to authoritative government/health
- * sites, so this is entity/context markup—not a promise of a special snippet.
+ * Google removed the FAQ rich result in May 2026. The visible questions stay
+ * because they answer the query the page is for. This JSON-LD is context for
+ * other consumers, not a Google snippet.
  */
 export function faqJsonLd(
   items: { question: string; answer: string }[],
@@ -498,6 +613,7 @@ export function productJsonLd(
     .filter((u): u is string => Boolean(u));
   const canonical = absoluteUrl(`/products/${product.slug}`);
   const description = product.description?.trim();
+  const color = merchantColorValue(product.colors ?? []);
 
   return {
     "@context": "https://schema.org",
@@ -512,7 +628,8 @@ export function productJsonLd(
         ? images.map((image) => absoluteUrl(image))
         : [BRAND.logo],
     sku: product.slug,
-    category: productTypeLabel(product.productType),
+    category: productCategoryJsonLd(product.productType),
+    ...(color ? { color } : {}),
     ...(product.materials ? { material: product.materials } : {}),
     brand: { "@type": "Brand", name: BRAND.name },
     offers: offerFor(product),

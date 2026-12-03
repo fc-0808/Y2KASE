@@ -1,0 +1,23 @@
+---
+description: Image generation and image recognition use the Cursor image model only.
+alwaysApply: true
+---
+
+# Cursor image model only
+
+Image generation and image recognition use the Cursor image model. No other model is selected, configured, or called for those tasks.
+
+## Do
+
+- Generate images with Cursor image generation (the GenerateImage tool). Pass reference photos in `reference_image_paths` when the image must follow an existing product or asset.
+- Recognize or describe an image by reading the image file directly. Cursor's own vision does that work.
+- Keep image model names and image-model API keys out of `.env`, `.env.local`, and `.env.example`.
+
+## Do not
+
+- Set or restore an OpenAI, OpenRouter, Qwen, Gemini, KIE, or other external image-model slug.
+- Store an API key for those image models.
+- Send an image-generation or image-recognition task to an external image model.
+- Suggest an external model as the vision model or the image model.
+
+Listing copy, blog prose, and other text that never looks at a picture stays on its existing text path. Do not put an image model name in env to serve that text.

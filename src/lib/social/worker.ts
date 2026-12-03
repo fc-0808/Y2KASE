@@ -1,8 +1,7 @@
 /**
  * Social Studio — queue drain worker.
  *
- * Processes up to `max` queued generation jobs, one at a time (gpt-image-1 is
- * the rate/cost bottleneck, so sequential is intentional). Shared by the
+ * Processes up to `max` queued generation jobs, one at a time. Shared by the
  * scheduled cron and the admin "Process now" button. Each job is claimed
  * atomically before work begins; the daily spend cap short-circuits the run.
  */

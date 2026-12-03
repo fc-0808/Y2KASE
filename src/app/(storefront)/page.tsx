@@ -123,7 +123,11 @@ async function HomeContent() {
   );
   const railCategories = orderRailCategories(cats, 14);
 
-  const homepageDevices = DEVICE_FAMILIES.flatMap((f) => f.devices).slice(0, 6);
+  const homepageDevices = DEVICE_FAMILIES.filter(
+    (family) => (family.browseRoot ?? "devices") === "devices",
+  )
+    .flatMap((family) => family.devices)
+    .slice(0, 6);
   const liveDevices = homepageDevices.filter((d) => deviceIsLive(d, deviceCounts));
   const soonDevices = homepageDevices.filter((d) => !deviceIsLive(d, deviceCounts));
 

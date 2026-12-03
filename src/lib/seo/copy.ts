@@ -158,6 +158,7 @@ const PRODUCT_NOUN_RE = /\b(phone cases?|iphone cases?|airpods cases?|cases)\b/i
 const PHONE_CASES_NOUN = "Phone Cases";
 const AIRPODS_CASES_NOUN = "AirPods Cases";
 const MAGNETIC_GRIPS_NOUN = "Magnetic Grips";
+const STICKERS_NOUN = "Stickers";
 const CASES_NOUN = "Cases";
 
 /** Device ids whose products are phone cases. Anything else widens the noun. */
@@ -184,11 +185,13 @@ export function collectionProductNoun(
   | typeof PHONE_CASES_NOUN
   | typeof AIRPODS_CASES_NOUN
   | typeof MAGNETIC_GRIPS_NOUN
+  | typeof STICKERS_NOUN
   | typeof CASES_NOUN {
   if (slug === "magsafe") return PHONE_CASES_NOUN;
   const ids = [...new Set(stockedDeviceIds ?? [])];
   if (ids.length === 1 && ids[0] === "airpods") return AIRPODS_CASES_NOUN;
   if (ids.length === 1 && ids[0] === "magnetic-grips") return MAGNETIC_GRIPS_NOUN;
+  if (ids.length === 1 && ids[0] === "stickers") return STICKERS_NOUN;
   if (ids.length > 0 && ids.every((id) => PHONE_DEVICE_IDS.has(id))) {
     return PHONE_CASES_NOUN;
   }
@@ -320,7 +323,11 @@ export function collectionFilteredTitle(
   );
   if (!deviceId) return heading;
   const device = deviceLabel(deviceId);
-  if (deviceId === "apple-accessories" || deviceId === "magnetic-grips") {
+  if (
+    deviceId === "apple-accessories" ||
+    deviceId === "magnetic-grips" ||
+    deviceId === "stickers"
+  ) {
     return `${input.name} ${device}`;
   }
   if (deviceId === "airpods" && heading.endsWith("AirPods Cases")) {
@@ -368,6 +375,12 @@ export function collectionBrowseTagline(
  * Open Graph keeps the full listing title — social cards are not truncated
  * to Google's display width.
  *
+ * The HTML title stays inside this width on purpose. Google rewrites title
+ * links that run long or repeat the same words, and Search Console shows that
+ * rewritten link. The longer product name stays on the page as the heading,
+ * in the product schema, and in the Merchant title, which is what Search and
+ * AI shopping answers match.
+ *
  * Listing titles put the device last (`…Phone Case for iPhone 18 17 16 15 Pro Max`).
  * A front clip deletes that clause, so a result for "hello kitty iphone 18 pro
  * case" shows a title with no model in it. When the leaf overflows, keep the
@@ -388,6 +401,8 @@ const SERP_NOUNS = [
   "Kindle Case",
   "Apple Watch Band",
   "Apple Accessory",
+  "Sticker Sheet",
+  "Magnetic Grip",
   "Case",
 ] as const;
 

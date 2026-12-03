@@ -1235,7 +1235,7 @@ export function CampaignStudio({
               </button>
               {!capabilities.aiConfigured && (
                 <span className="self-center text-xs text-amber-700">
-                  OPENAI_API_KEY is not configured.
+                  External AI models are not used.
                 </span>
               )}
             </div>

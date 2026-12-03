@@ -126,19 +126,10 @@ function slideKey(slide: ProductGallerySlide): string {
   return slide.kind === "video" ? `video-${slide.url}` : `img-${slide.id}`;
 }
 
-/**
- * Block size of the stage, as a percentage of its width.
- *
- * iPhone Safari drops `aspect-ratio` on a column-flex item whose children are
- * out of flow (WebKit 265243 and the Safari 17 stretch regression). The frame
- * then lays out at height 0 and only the thumbnail row remains. Percentage
- * padding is resolved from the width on every Safari that has shipped, so the
- * same ratio becomes a real height: a 4:5 photo is `100 / 0.8 = 125%` of the
- * screen width tall.
- */
-function framePadding(frameRatio: number): string {
+/** Width ÷ height. The stage CSS turns this into a height from its own width. */
+function frameRatioOf(frameRatio: number): string {
   const ratio = frameRatio > 0 ? frameRatio : 3 / 4;
-  return `${(100 / ratio).toFixed(4)}%`;
+  return ratio.toFixed(4);
 }
 
 function slideLabel(slide: ProductGallerySlide, index: number, total: number): string {
@@ -341,17 +332,17 @@ export function ProductGallery({
     >
       <div
         className={cn(
-          "min-w-0 shrink-0 max-md:-mx-4",
+          "pdp-stage-wrap min-w-0 shrink-0 max-md:-mx-4",
           hasStrip && "lg:ml-[6rem]",
         )}
       >
       <div
         className={cn(
-          "relative h-0 w-full overflow-hidden border border-[var(--border)] bg-[var(--product-surface)] max-md:rounded-none max-md:border-x-0 md:rounded-3xl",
+          "pdp-stage relative w-full overflow-hidden border border-[var(--border)] bg-[var(--product-surface)] max-md:rounded-none max-md:border-x-0 md:rounded-3xl",
           "touch-pan-y",
           current?.kind === "image" && "cursor-zoom-in",
         )}
-        style={{ paddingBottom: framePadding(frameRatio) }}
+        style={{ ["--pdp-frame" as string]: frameRatioOf(frameRatio) }}
         onPointerDown={onStagePointerDown}
         onPointerUp={onStagePointerEnd}
         onPointerCancel={() => {

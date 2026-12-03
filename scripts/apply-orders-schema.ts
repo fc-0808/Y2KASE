@@ -100,6 +100,7 @@ async function main() {
   `;
   await sql`ALTER TABLE "orders" ALTER COLUMN "order_number" SET DEFAULT allocate_order_number()`;
   await sql`ALTER TABLE "orders" ALTER COLUMN "order_number" SET NOT NULL`;
+  await sql`ALTER TABLE "orders" ADD COLUMN IF NOT EXISTS "phone" text`;
   await sql`ALTER TABLE "orders" ADD COLUMN IF NOT EXISTS "discount_cents" integer NOT NULL DEFAULT 0`;
   await sql`ALTER TABLE "orders" ADD COLUMN IF NOT EXISTS "discount_label" text`;
   await sql`ALTER TABLE "orders" ADD COLUMN IF NOT EXISTS "discount_code" text`;
@@ -137,6 +138,7 @@ async function main() {
       bundle.discountCents === gap
         ? bundle
         : Object.values(LOCAL_COUPONS)
+            .filter((coupon) => coupon.scope !== "one-unit" && !coupon.maxRedemptions)
             .map((coupon) => computePromotions(lines, coupon.code))
             .find((promo) => promo.discountCents === gap && promo.appliedCode);
     if (!match?.appliedLabel) continue;

@@ -40,6 +40,7 @@ export async function Footer() {
   const iphone = findDevice("iphone");
   const airpods = findDevice("airpods");
   const magneticGrips = findDevice("magnetic-grips");
+  const stickers = findDevice("stickers");
   const shopLinks = [
     { href: "/products", label: "All Products" },
     ...(iphone
@@ -50,6 +51,14 @@ export async function Footer() {
           {
             href: deviceBrowseHref(magneticGrips, deviceCounts),
             label: "Magnetic Grips",
+          },
+        ]
+      : []),
+    ...(stickers
+      ? [
+          {
+            href: deviceBrowseHref(stickers, deviceCounts),
+            label: "Stickers",
           },
         ]
       : []),

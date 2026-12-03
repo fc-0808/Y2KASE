@@ -13,6 +13,7 @@ import {
   catalogPageMetadata,
   merchantReturnPolicyJsonLd,
   organizationJsonLd,
+  policyMerchantJsonLd,
   productJsonLd,
   publicPageMetadata,
   truncateDescription,
@@ -51,7 +52,16 @@ import {
   SHIPPING_COUNTRIES,
   SHIPPING_REGIONS,
 } from "../src/lib/shipping";
-import { FREE_SHIPPING_OFFER } from "../src/lib/pricing";
+import { getLegalDoc } from "../src/lib/legal";
+import {
+  formatOrderMinimum,
+  formatShippingFlat,
+  formatShippingThreshold,
+  FREE_SHIPPING_OFFER,
+  orderMinimum,
+  SHIPPING,
+  shippingMinimumMessage,
+} from "../src/lib/pricing";
 import { googleProductCategoryId } from "../src/lib/catalog/merchant";
 import { magsafeFacetHref } from "../src/lib/catalog/magsafe";
 import {
@@ -187,7 +197,10 @@ assert.match(
 const organization = organizationJsonLd() as {
   "@type": string;
   hasMerchantReturnPolicy: { merchantReturnDays: number };
-  hasShippingService: { shippingConditions: unknown[] };
+  hasShippingService: {
+    description?: string;
+    shippingConditions: unknown[];
+  };
 };
 assert.equal(organization["@type"], "OnlineStore");
 assert.equal(
@@ -196,7 +209,65 @@ assert.equal(
 );
 assert.equal(
   organization.hasShippingService.shippingConditions.length,
-  SHIPPING_REGIONS.length,
+  SHIPPING_REGIONS.length * 2,
+);
+const shippingConditions = organization.hasShippingService
+  .shippingConditions as {
+  orderValue: { minValue: number; maxValue?: number; currency: string };
+  shippingRate: { value: number; currency: string };
+  shippingDestination: { addressCountry: string }[];
+}[];
+const usd = SHIPPING.USD;
+const paid = shippingConditions.find((condition) => condition.shippingRate.value > 0);
+const free = shippingConditions.find((condition) => condition.shippingRate.value === 0);
+assert.ok(paid);
+assert.ok(free);
+assert.equal(paid.shippingRate.value, Number((usd.flatCents / 100).toFixed(2)));
+assert.equal(paid.shippingRate.currency, "USD");
+assert.equal(paid.orderValue.minValue, usd.minOrderCents / 100);
+assert.equal(
+  paid.orderValue.maxValue,
+  Number((usd.freeOverCents / 100 - 0.01).toFixed(2)),
+);
+assert.equal(free.shippingRate.value, 0);
+assert.equal(free.orderValue.minValue, usd.freeOverCents / 100);
+assert.equal(free.orderValue.maxValue, undefined);
+assert.ok(paid.shippingDestination.some((region) => region.addressCountry === "US"));
+assert.equal(
+  organization.hasShippingService.description?.includes(formatShippingFlat()),
+  true,
+);
+assert.equal(
+  organization.hasShippingService.description?.includes(formatOrderMinimum()),
+  true,
+);
+const shippingPolicy = policyMerchantJsonLd("shipping-policy") as {
+  "@id": string;
+  hasShippingService: { "@id": string };
+};
+assert.match(shippingPolicy["@id"], /#organization$/);
+assert.match(
+  shippingPolicy.hasShippingService["@id"],
+  /shipping-policy#standard-shipping$/,
+);
+assert.equal(policyMerchantJsonLd("privacy-policy"), null);
+const shippingDoc = getLegalDoc("shipping-policy");
+assert.ok(shippingDoc);
+assert.match(shippingDoc.body, new RegExp(formatShippingFlat().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+assert.match(shippingDoc.body, new RegExp(formatShippingThreshold().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+assert.match(shippingDoc.body, new RegExp(formatOrderMinimum().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+assert.match(shippingDoc.body, /free/i);
+assert.equal(orderMinimum("USD", 1299).qualifies, false);
+assert.equal(orderMinimum("USD", 1299).remainingCents, 201);
+assert.equal(orderMinimum("USD", 1500).qualifies, true);
+assert.equal(orderMinimum("USD", 2499).qualifies, true);
+assert.match(shippingMinimumMessage("USD", 201), /\$2\.01/);
+assert.match(shippingMinimumMessage("USD", 201), /\$15/);
+const termsDoc = getLegalDoc("terms-of-service");
+assert.ok(termsDoc);
+assert.match(termsDoc.body, new RegExp(formatOrderMinimum().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+assert.ok(
+  FAQ_ITEMS.some((item) => item.question.includes("minimum order to ship")),
 );
 
 const returnPolicy = merchantReturnPolicyJsonLd() as {
@@ -233,10 +304,12 @@ const review = {
 } as Review;
 
 const product = productJsonLd(
-  baseProduct,
+  { ...baseProduct, colors: ["pink", "white"] } as ProductWithRelations,
   { count: 1, average: 5 },
   [review],
 ) as {
+  color?: string;
+  category: Array<string | { "@type": string; codeValue: string }>;
   offers: {
     "@type": string;
     price: string;
@@ -246,6 +319,16 @@ const product = productJsonLd(
 };
 assert.equal(product.offers["@type"], "Offer");
 assert.equal(product.offers.price, "24.99");
+assert.equal(product.color, "Pink/White");
+assert.ok(product.category.includes("iPhone Case"));
+assert.ok(
+  product.category.some(
+    (entry) =>
+      typeof entry === "object" &&
+      entry["@type"] === "CategoryCode" &&
+      entry.codeValue === "267",
+  ),
+);
 assert.match(
   product.offers.shippingDetails.hasShippingService["@id"],
   /shipping-policy#standard-shipping$/,
@@ -465,7 +548,10 @@ assert.equal(BRAND_TITLE_TEMPLATE, "%s · Y2KASE");
 assert.equal(iphone18FitPath("hello-kitty"), "/collections/hello-kitty/iphone-18-pro");
 const helloKittyFit = iphone18FitCopy("Hello Kitty", "hello-kitty");
 assert.equal(helloKittyFit.heading, iphone18FitHeading("Hello Kitty"));
-assert.equal(helloKittyFit.heading, "Hello Kitty iPhone 18 Pro Max Cases");
+assert.equal(
+  helloKittyFit.heading,
+  "Hello Kitty iPhone 18 Pro Max and Pro Cases",
+);
 assert.equal(helloKittyFit.primary, "hello kitty iphone 18 pro max case");
 assert.match(helloKittyFit.description, /Hello Kitty iPhone 18 Pro Max case/);
 assert.match(helloKittyFit.description, /iPhone 18 Pro case/);

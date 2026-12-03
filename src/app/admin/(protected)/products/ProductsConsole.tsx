@@ -1560,6 +1560,8 @@ function ProductRow({
   const isIphoneCase = product.productType === "iphone_case";
   const showStyles = hasPriceAxis(product.productType);
   const showFit = hasCompatibilityAxis(product.productType);
+  const columnImage = product.proposedThumbnailUrl ?? product.imageUrl;
+  const showsProposedThumbnail = Boolean(product.proposedThumbnailUrl);
   const [title, setTitle] = useState(product.title);
   useEffect(() => {
     setTitle(product.title);
@@ -1593,15 +1595,19 @@ function ProductRow({
       <div className="flex min-w-0 items-start gap-3">
         <Link
           href={`/admin/products/${product.id}`}
-          className="relative h-16 w-16 shrink-0 overflow-hidden rounded-lg bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+          className={`relative h-16 w-16 shrink-0 overflow-hidden rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 ${
+            showsProposedThumbnail ? "bg-white" : "bg-muted"
+          }`}
         >
-          {product.imageUrl && (
+          {columnImage && (
             <Image
-              src={product.imageUrl}
+              src={columnImage}
               alt={product.title}
               fill
               sizes="64px"
-              className="object-cover"
+              className={
+                showsProposedThumbnail ? "object-contain" : "object-cover"
+              }
             />
           )}
           {product.hasVideo && (

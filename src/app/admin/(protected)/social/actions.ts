@@ -87,7 +87,7 @@ async function guard(): Promise<boolean> {
 }
 
 /**
- * Generate one AI creative for a product: image (gpt-image-1) + platform caption,
+ * Generate one creative for a product: image + platform caption,
  * persisted as a `draft` for human review.
  */
 export async function generateCreative(input: {
@@ -102,7 +102,7 @@ export async function generateCreative(input: {
   if (!isImageGenConfigured()) {
     return {
       ok: false,
-      message: "OPENAI_API_KEY is not set — image generation is unavailable.",
+      message: "Image generation uses the Cursor image model.",
     };
   }
 
@@ -233,7 +233,7 @@ export async function importPhotos(input: {
   if (!(await guard())) return { ok: false, message: "Not authorized." };
 
   if (input.withCaption && !isImageGenConfigured()) {
-    // Caption needs OPENAI_API_KEY; degrade gracefully to no-caption import.
+    // Caption generation is off; degrade gracefully to a no-caption import.
     input.withCaption = false;
   }
 
@@ -766,7 +766,7 @@ export async function generateFashionStill(productId: number): Promise<
   if (!isImageGenConfigured()) {
     return {
       ok: false,
-      message: "Set KIE_API_KEY (preferred) or OPENAI_API_KEY — fashion stills cannot be generated.",
+      message: "Image generation uses the Cursor image model.",
     };
   }
 

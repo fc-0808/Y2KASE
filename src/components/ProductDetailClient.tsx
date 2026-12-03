@@ -9,6 +9,8 @@ import {
   STYLE_OPTION_NAME,
   defaultStyleFor,
   defaultModelFor,
+  formatOrderMinimum,
+  orderMinimum,
 } from "@/lib/pricing";
 import {
   imageForStyleSelection,
@@ -41,6 +43,7 @@ import {
   SelectedLookPreview,
 } from "@/components/product/SelectedLookPreview";
 import { StickyBuyBar } from "@/components/product/StickyBuyBar";
+import { ShippingMinimumHint } from "@/components/product/ShippingMinimumHint";
 
 type Option = { id: number; name: string; values: string[] };
 type Img = {
@@ -344,7 +347,7 @@ export function ProductDetailClient({
 
       <div className="flex min-w-0 flex-col gap-5 sm:gap-6">
         <div>
-          <h1 className="text-balance text-xl font-black leading-snug sm:text-3xl sm:leading-tight">
+          <h1 className="text-balance text-base font-black leading-tight sm:text-3xl sm:leading-tight">
             {title}
           </h1>
           <p className="mt-2 text-sm leading-relaxed text-[var(--foreground)]/70">
@@ -448,6 +451,8 @@ export function ProductDetailClient({
           )}
         </button>
 
+        <ShippingMinimumHint currency={currency} unitPrice={currentPrice} />
+
         <TrustpilotQuote variant="compact" />
         <PurchaseAssurance magsafe={magsafe} variant="buybox" />
       </div>
@@ -460,6 +465,11 @@ export function ProductDetailClient({
         disabled={!allSelected}
         added={added}
         onAdd={handleAdd}
+        notice={
+          orderMinimum(currency, Math.round(currentPrice * 100)).qualifies
+            ? undefined
+            : `Orders ship from ${formatOrderMinimum(currency)}`
+        }
       />
     </div>
   );

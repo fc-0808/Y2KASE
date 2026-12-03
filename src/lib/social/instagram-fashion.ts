@@ -214,7 +214,7 @@ export type FashionLookBrief = {
   preset: string;
   assetSource: FashionAssetSource;
   allowGenerate: boolean;
-  /** Extra prompt fragment for gpt-image-1. */
+  /** Extra prompt fragment for the image. */
   promptExtra: string;
 };
 

@@ -1,6 +1,5 @@
 import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
-import localFont from "next/font/local";
 import { Analytics } from "@vercel/analytics/next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import "./globals.css";
@@ -9,38 +8,9 @@ import { INDEXABLE_ROBOTS } from "@/lib/seo";
 import { BRAND_TITLE_TEMPLATE, PAGE_COPY } from "@/lib/seo/copy";
 import { SITE_NAME, SITE_URL } from "@/lib/site";
 
-// These files are the same latin cuts next/font/google used to download at
-// compile time. Dev gives that download 3 seconds, which is not enough from
-// here, so the page was stuck on the metric fallbacks. The files live in the
-// repo and the CSS variables stay the same.
-const nunito = localFont({
-  src: "./fonts/nunito-400.woff2",
-  variable: "--font-nunito",
-  weight: "400 900",
-  display: "swap",
-});
-
-const baloo = localFont({
-  src: "./fonts/baloo-500.woff2",
-  variable: "--font-baloo",
-  weight: "500 800",
-  display: "swap",
-});
-
-const pixel = localFont({
-  src: "./fonts/pixel-400.woff2",
-  variable: "--font-pixel",
-  weight: "400",
-  display: "swap",
-});
-
-const geistMono = localFont({
-  src: "./fonts/geist-400.woff2",
-  variable: "--font-geist-mono",
-  weight: "400 600",
-  display: "swap",
-  preload: false,
-});
+// Brand fonts are @font-face rules in globals.css. next/font stamped a class
+// hash into the HTML that the production stylesheet did not define, so the
+// variables came out empty and the live site fell back to a thin default.
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -142,7 +112,7 @@ export default async function RootLayout({
     <html
       lang="en"
       data-scroll-behavior="smooth"
-      className={`${nunito.variable} ${baloo.variable} ${pixel.variable} ${geistMono.variable} h-full antialiased`}
+      className="h-full antialiased"
     >
       <body className="flex min-h-dvh flex-col">
         {/* Decorative only — see `.bg-ambient` in globals.css for why the brand

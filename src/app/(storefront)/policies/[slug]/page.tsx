@@ -5,6 +5,7 @@ import { JsonLd } from "@/components/JsonLd";
 import {
   breadcrumbJsonLd,
   MERCHANT_RETURN_POLICY_ANCHOR,
+  policyMerchantJsonLd,
   publicPageMetadata,
   SHIPPING_SERVICE_ANCHOR,
   webPageJsonLd,
@@ -52,6 +53,7 @@ export default async function PolicyPage({
       : doc.slug === "shipping-policy"
         ? SHIPPING_SERVICE_ANCHOR
         : undefined;
+  const merchantPolicy = policyMerchantJsonLd(doc.slug);
 
   return (
     <div className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6 sm:py-12">
@@ -66,6 +68,7 @@ export default async function PolicyPage({
             description: doc.description,
             url: `/policies/${doc.slug}`,
           }),
+          ...(merchantPolicy ? [merchantPolicy] : []),
         ]}
       />
       <header id={policyAnchor} className="mb-8 scroll-mt-24">

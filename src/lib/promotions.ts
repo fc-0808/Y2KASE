@@ -32,7 +32,10 @@
 export type LocalCoupon = {
   /** Canonical, upper-cased customer-facing code. */
   code: string;
-  /** Percentage off the whole order (0–100). */
+  /**
+   * Percentage off (0–100). Whole-order codes reduce every unit. A one-unit
+   * code reduces exactly one unit by this percent.
+   */
   percentOff: number;
   /** Short human label shown in the cart summary, e.g. "10% off". */
   label: string;
@@ -44,6 +47,16 @@ export type LocalCoupon = {
    * individual/retired codes.
    */
   campaignUse: "broadcast" | "individual" | "retired";
+  /**
+   * "one-unit" takes the percent off a single unit of any product. Omit for a
+   * percent off every unit in the bag.
+   */
+  scope?: "one-unit";
+  /**
+   * How many paid orders may redeem this code. Omit for unlimited. Checkout
+   * counts paid, shipped, delivered, and refunded orders.
+   */
+  maxRedemptions?: number;
 };
 
 /**
@@ -106,6 +119,19 @@ export const LOCAL_COUPONS: Record<string, LocalCoupon> = {
     percentOff: 15,
     label: "15% off",
     campaignUse: "retired",
+  },
+
+  /**
+   * One-time apology code for Dionne, order YK-658997. Half off one unit of
+   * any product. Never advertise it.
+   */
+  DIONNE50: {
+    code: "DIONNE50",
+    percentOff: 50,
+    label: "50% off one item",
+    campaignUse: "individual",
+    scope: "one-unit",
+    maxRedemptions: 1,
   },
 };
 
@@ -178,12 +204,22 @@ export type PromoLine = {
 
 /** How a single line should be charged after promotions are applied. */
 export type LinePlan = {
-  /** Units billed at `unitCents`. */
+  /** Units billed at `unitCents`, including any `discountedQty` slice. */
   paidQty: number;
   /** Units given away free (billed at 0) by the bundle. */
   freeQty: number;
-  /** Per-unit charge — reduced for % coupons, unchanged for the bundle. */
+  /**
+   * Per-unit charge for the paid units that are not in the discounted slice.
+   * Whole-order coupons put the reduced price here and leave `discountedQty` at 0.
+   */
   unitCents: number;
+  /**
+   * Paid units charged at `discountedUnitCents` instead of `unitCents`.
+   * Counted inside `paidQty`. Used by one-unit coupons so a quantity of 2
+   * does not take the percent off both pieces.
+   */
+  discountedQty?: number;
+  discountedUnitCents?: number;
 };
 
 export type PromoResult = {
@@ -281,6 +317,10 @@ export function computePromotions(
       );
     }
 
+    if (coupon.scope === "one-unit") {
+      return applyOneUnitCoupon(norm, subtotalCents, coupon);
+    }
+
     // Discount per unit (rounded per-line, exactly how Stripe rounds a
     // percent-off coupon) so the preview and the charge always agree.
     const plans: LinePlan[] = norm.map((l) => ({
@@ -308,6 +348,53 @@ export function computePromotions(
 
   // ── 3) Nothing applied ────────────────────────────────────────────────────
   return passthrough(norm, subtotalCents, null);
+}
+
+/**
+ * Half off (or whatever percent) exactly one unit. The most expensive unit
+ * wins, so a bag of several pieces still discounts a single product. An
+ * earlier line wins a tie.
+ */
+function applyOneUnitCoupon(
+  norm: PromoLine[],
+  subtotalCents: number,
+  coupon: LocalCoupon,
+): PromoResult {
+  let chosen = -1;
+  for (let i = 0; i < norm.length; i++) {
+    const line = norm[i];
+    if (line.quantity <= 0 || line.unitCents <= 0) continue;
+    if (chosen < 0 || line.unitCents > norm[chosen].unitCents) chosen = i;
+  }
+  if (chosen < 0) return passthrough(norm, subtotalCents, null);
+
+  const fullCents = norm[chosen].unitCents;
+  const discountedUnitCents = Math.min(
+    fullCents,
+    Math.round((fullCents * (100 - coupon.percentOff)) / 100),
+  );
+  const discountCents = fullCents - discountedUnitCents;
+  if (discountCents <= 0) return passthrough(norm, subtotalCents, null);
+
+  const plans: LinePlan[] = norm.map((line, index) => ({
+    paidQty: line.quantity,
+    freeQty: 0,
+    unitCents: line.unitCents,
+    discountedQty: index === chosen ? 1 : 0,
+    discountedUnitCents: index === chosen ? discountedUnitCents : line.unitCents,
+  }));
+
+  return {
+    subtotalCents,
+    discountCents,
+    totalAfterDiscountCents: subtotalCents - discountCents,
+    bundleActive: false,
+    freeUnits: 0,
+    appliedCode: coupon.code,
+    appliedLabel: coupon.label,
+    plans,
+    couponRejectedReason: null,
+  };
 }
 
 /** Build a no-discount result whose plans pass the cart through unchanged. */

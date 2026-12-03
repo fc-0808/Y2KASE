@@ -21,8 +21,17 @@ import { db } from "@/lib/db";
 import { orders, orderItems } from "@/lib/db/schema";
 import { getStripe, isStripeConfigured } from "@/lib/stripe";
 import { priceCart, CheckoutError, type CheckoutLineInput } from "@/lib/checkout";
-import { computePromotions } from "@/lib/promotions";
-import { bundleOrderLines, stripeProductName } from "@/lib/orders/bundle-lines";
+import { orderMinimum, shippingMinimumMessage } from "@/lib/pricing";
+import { computePromotions, resolveLocalCoupon } from "@/lib/promotions";
+import {
+  bundleOrderLines,
+  stripeProductName,
+  stripeUnitSlices,
+} from "@/lib/orders/bundle-lines";
+import {
+  releaseUnpaidSingleUseHolds,
+  singleUseCouponBlock,
+} from "@/lib/coupons/single-use";
 import { getSession } from "@/lib/auth";
 import { isSignedInUser } from "@/lib/auth-redirect";
 import { normalizeEmail } from "@/lib/email-address";
@@ -94,6 +103,22 @@ export async function POST(request: NextRequest) {
       cart.lines.map((l) => ({ unitCents: l.unitCents, quantity: l.quantity })),
       body.couponCode,
     );
+
+    // Refuse before any order row or Stripe session exists. The bag shows the
+    // same sentence, so a bypassed button and the page never disagree.
+    const minimum = orderMinimum(cart.currency, promo.totalAfterDiscountCents);
+    if (!minimum.qualifies) {
+      throw new CheckoutError(
+        shippingMinimumMessage(cart.currency, minimum.remainingCents),
+      );
+    }
+
+    const limitedCoupon = resolveLocalCoupon(promo.appliedCode);
+    if (limitedCoupon?.maxRedemptions) {
+      const block = await singleUseCouponBlock(limitedCoupon.code);
+      if (block) throw new CheckoutError(block);
+      await releaseUnpaidSingleUseHolds(limitedCoupon.code);
+    }
 
     // Tie the order to a logged-in user if there is one (guests are fine too).
     // Anonymous Better Auth sessions are treated as guests — they are not an
@@ -200,39 +225,25 @@ export async function POST(request: NextRequest) {
       const optionLabel = Object.entries(l.options)
         .map(([k, v]) => `${k}: ${v}`)
         .join(" · ");
-      // Stripe matches inline products by name. A free unit that reuses the
-      // paid line's name can collapse into that product and show up as one
-      // quantity. The free line keeps its own name so both units stay visible.
-      const productData = (free: boolean) => ({
-        name: stripeProductName(l.title, free),
-        ...(optionLabel
-          ? { description: optionLabel }
-          : {}),
-        ...(l.imageUrl ? { images: [l.imageUrl] } : {}),
-        metadata: {
-          productId: String(l.productId),
-          slug: l.slug,
-          ...(free ? { bundleFree: "true" } : {}),
-        },
-      });
-
-      if (plan.paidQty > 0) {
+      // Stripe matches inline products by name. A free unit, or the one
+      // reduced unit of a single-item coupon, that reuses the paid line's
+      // name can collapse into that product. Each slice keeps its own name.
+      for (const slice of stripeUnitSlices(plan, promo.appliedLabel)) {
         lineItems.push({
-          quantity: plan.paidQty,
+          quantity: slice.quantity,
           price_data: {
             currency: l.currency.toLowerCase(),
-            unit_amount: plan.unitCents,
-            product_data: productData(false),
-          },
-        });
-      }
-      if (plan.freeQty > 0) {
-        lineItems.push({
-          quantity: plan.freeQty,
-          price_data: {
-            currency: l.currency.toLowerCase(),
-            unit_amount: 0,
-            product_data: productData(true),
+            unit_amount: slice.unitCents,
+            product_data: {
+              name: stripeProductName(l.title, slice.free, slice.nameNote),
+              ...(optionLabel ? { description: optionLabel } : {}),
+              ...(l.imageUrl ? { images: [l.imageUrl] } : {}),
+              metadata: {
+                productId: String(l.productId),
+                slug: l.slug,
+                ...(slice.free ? { bundleFree: "true" } : {}),
+              },
+            },
           },
         });
       }
@@ -268,6 +279,8 @@ export async function POST(request: NextRequest) {
           ...SHIPPING_COUNTRIES,
         ] as Stripe.Checkout.SessionCreateParams.ShippingAddressCollection.AllowedCountry[],
       },
+      // Required on the Stripe form, under the shipping address. The webhook
+      // stores customer_details.phone on the order.
       phone_number_collection: { enabled: true },
       billing_address_collection: "auto",
       // Discounts are computed locally and already baked into the line items, so

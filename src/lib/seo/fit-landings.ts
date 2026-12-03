@@ -7,16 +7,17 @@
  * `/collections/{character}` owns the character head term. These URLs own
  * the model phrase.
  *
- * Search Console, past 3 months (736 queries). After the brand name, the
+ * Search Console top queries, November 2026. After the brand name, the
  * clicks are a character plus one iPhone 18 model:
- *   hello kitty iphone 18 pro max case — 460 impressions, 18 clicks
- *   hello kitty iphone 18 pro case — 232 impressions, 8 clicks
- *   sanrio iphone 18 pro case — 103 impressions, 9 clicks
- *   sanrio iphone 18 pro max case — 116 impressions, 4 clicks
- * Hello Kitty leads with Pro Max because that query has about twice the
- * impressions of the Pro query. Sanrio and Kuromi keep Pro Max first and
- * still name Pro. The other characters lead with Pro. One page still
- * covers both models — a second URL would be the same grid.
+ *   hello kitty iphone 18 pro max case — 614 impressions, 20 clicks
+ *   hello kitty iphone 18 pro case — 296 impressions, 13 clicks
+ *   sanrio iphone 18 pro case — 117 impressions, 11 clicks
+ *   iphone 18 pro max hello kitty case — 229 impressions, 8 clicks
+ *   sanrio iphone 18 pro max case — 143 impressions, 5 clicks
+ * Hello Kitty, Sanrio and Kuromi lead with Pro Max and still name Pro.
+ * The Pro query is large enough that leaving it out of the title drops it
+ * from the result Google shows. The other characters lead with Pro. One
+ * page still covers both models — a second URL would be the same grid.
  *
  * Every active iPhone case is sold for both iPhone 18 Pro and iPhone 18 Pro
  * Max, and there is no base iPhone 18 mould. One page per character covers
@@ -106,8 +107,6 @@ function fitOpening(
 
 /** Title leaf and H1. Must fit in front of the layout's ` · Y2KASE`. */
 export function iphone18FitHeading(name: string): string {
-  // Exact shape of the highest-impression non-brand query.
-  if (name === "Hello Kitty") return "Hello Kitty iPhone 18 Pro Max Cases";
   const entry = IPHONE_18_COLLECTIONS.find((item) => item.name === name);
   return `${name} ${modelPhrase(entry?.lead ?? "pro")}`;
 }

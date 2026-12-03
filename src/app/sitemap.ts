@@ -3,7 +3,12 @@ import { eq } from "drizzle-orm";
 import { db, isDbConfigured } from "@/lib/db";
 import { products } from "@/lib/db/schema";
 import { LEGAL_DOCS, LEGAL_SLUGS } from "@/lib/legal";
-import { DEVICE_FAMILIES, deviceIsLive } from "@/lib/catalog/devices";
+import {
+  DEVICE_FAMILIES,
+  STATIONERY_PATH,
+  deviceBrowsePath,
+  deviceIsLive,
+} from "@/lib/catalog/devices";
 import { listPublishedPosts } from "@/lib/blog";
 import { ROUTES } from "@/lib/routes";
 import { getCollectionTree, type CollectionNode } from "@/lib/collections";
@@ -35,7 +40,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   )
     .filter((d) => deviceIsLive(d, deviceStock))
     .map((d) => ({
-      url: `${SITE_URL}/devices/${d.id}`,
+      url: `${SITE_URL}${deviceBrowsePath(d)}`,
       changeFrequency: "weekly" as const,
       priority: 0.8,
     }));
@@ -61,6 +66,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${SITE_URL}/`, changeFrequency: "daily", priority: 1 },
     { url: `${SITE_URL}/products`, changeFrequency: "daily", priority: 0.9 },
     { url: `${SITE_URL}/collections`, changeFrequency: "weekly", priority: 0.8 },
+    { url: `${SITE_URL}${STATIONERY_PATH}`, changeFrequency: "weekly", priority: 0.7 },
     ...deviceRoutes,
     ...blogRoutes,
     {

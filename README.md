@@ -59,8 +59,7 @@ Create `.env.local` and fill in the services you use:
 
 - **`DATABASE_URL`** — a pooled Postgres connection from [Neon](https://neon.tech).
 - **`R2_*`** — Cloudflare R2 credentials, bucket, and public media URL.
-- **`OPENAI_API_KEY`** — customer-facing product copy.
-- **`VISION_*`** — OpenRouter/Qwen image classification.
+- Image generation and image recognition use the Cursor image model. Do not add an AI model name or an AI API key.
 - **`BETTER_AUTH_SECRET`**, Stripe, Resend, and `CRON_SECRET` — required for their production workflows.
 - **`CLOUDINARY_*`** — legacy `npm run ingest:images` only.
 

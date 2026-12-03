@@ -4,6 +4,7 @@ import {
   eq,
   ilike,
   inArray,
+  isNotNull,
   ne,
   notInArray,
   or,
@@ -14,7 +15,13 @@ import { alias } from "drizzle-orm/pg-core";
 import { cache as reactCache } from "react";
 import { db, isDbConfigured } from "@/lib/db";
 import { CACHE_TAGS, cachedCatalogRead, productCacheTag } from "@/lib/cache";
-import { collections, products, productCollections, productImages } from "@/lib/db/schema";
+import {
+  collections,
+  products,
+  productCollections,
+  productImages,
+  thumbnailProposals,
+} from "@/lib/db/schema";
 import type { ProductWithRelations } from "@/lib/db/schema";
 import { getCatalogCacheSignature } from "@/lib/catalog/cache-signature";
 import { listingEntryPrice, normalizeCustomStyles } from "@/lib/catalog/custom-styles";
@@ -925,7 +932,8 @@ const getFeaturedProductsCached = cachedCatalogRead(
   computeFeaturedProducts,
   // v2: the rail returns every curated bestseller. v1 cached a hard cap of 8,
   // which hid anything an operator added past that.
-  ["featured-products-v2"],
+  // v3: retired handles must not stay in the homepage rail after a move.
+  ["featured-products-v3"],
   { tags: [CACHE_TAGS.products, CACHE_TAGS.reviews] },
 );
 
@@ -990,7 +998,8 @@ const getCollectionRailCached = cachedCatalogRead(
   computeCollectionRail,
   // v2: type-diverse merchandising. v1 ordered by createdAt and a Tuesday
   // AirPods upload painted every homepage rail AirPods-only for the hour.
-  ["collection-rail-v2"],
+  // v3: retired handles must not stay in the homepage rails after a move.
+  ["collection-rail-v3"],
   {
     tags: [CACHE_TAGS.products, CACHE_TAGS.collections, CACHE_TAGS.reviews],
   },
@@ -1232,9 +1241,12 @@ export const getProductBySlug = reactCache(async function getProductBySlug(
   // Built per slug so the Data Cache tag is this product only. A module-level
   // wrapper can only carry the shared `catalog:products` tag, and invalidating
   // that tag rewrote every PDP entry on the next crawl.
+  // v6: a handle move must not keep serving the product at the retired URL
+  // from a v5 entry that never expires. The redirect table is what answers
+  // the old address after this miss.
   return cachedCatalogRead(
     computeProductBySlug,
-    ["storefront-product-by-slug-v5", slug],
+    ["storefront-product-by-slug-v6", slug],
     { tags: [productCacheTag(slug)] },
   )(slug);
 });
@@ -1316,7 +1328,9 @@ export function getCatalogFeedItems(): Promise<CatalogFeedItem[]> {
 
 const getCatalogFeedItemsCached = cachedCatalogRead(
   computeCatalogFeedItems,
-  ["catalog-feed-items-v6"],
+  // v7: product handles that named the wrong listing were retired. v6 would
+  // keep submitting those URLs in the merchant and Pinterest feeds.
+  ["catalog-feed-items-v7"],
   {
     tags: [CACHE_TAGS.products],
   },
@@ -1375,6 +1389,11 @@ export type AdminProductOverview = {
   /** Human label for the product type, e.g. "iPhone Case". */
   productTypeLabel: string;
   imageUrl: string | null;
+  /**
+   * The thumbnail currently in review. The Product column shows this instead
+   * of the gallery photo until the proposal is approved.
+   */
+  proposedThumbnailUrl: string | null;
   imageCount: number;
   hasVideo: boolean;
   /** Offered price-axis values in canonical order (Style for iPhone cases). */
@@ -1427,6 +1446,32 @@ export async function getAdminProductOverviews(): Promise<
     },
   });
 
+  const listedIds = rows.map((p) => p.id);
+  const proposedThumbnails = new Map<number, string>();
+  if (listedIds.length > 0) {
+    const proposals = await db
+      .select({
+        productId: thumbnailProposals.productId,
+        proposalUrl: thumbnailProposals.proposalUrl,
+      })
+      .from(thumbnailProposals)
+      .where(
+        and(
+          inArray(thumbnailProposals.productId, listedIds),
+          eq(thumbnailProposals.status, "proposed"),
+          isNotNull(thumbnailProposals.proposalUrl),
+        ),
+      );
+    for (const proposal of proposals) {
+      if (proposal.proposalUrl) {
+        proposedThumbnails.set(
+          proposal.productId,
+          canonicalizePublicR2Url(proposal.proposalUrl),
+        );
+      }
+    }
+  }
+
   const overviews = rows.map((p): AdminProductOverview => {
     return {
       id: p.id,
@@ -1441,6 +1486,7 @@ export async function getAdminProductOverviews(): Promise<
       imageUrl: p.images[0]?.url
         ? canonicalizePublicR2Url(p.images[0].url)
         : null,
+      proposedThumbnailUrl: proposedThumbnails.get(p.id) ?? null,
       imageCount: p.images.length,
       hasVideo: Boolean(p.videoUrl),
       availableStyles: offeredPriceValues(p.productType, p.options),
