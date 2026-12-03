@@ -1,17 +1,26 @@
 "use client";
 
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { Loader2, Magnet, Palette, Plus, Shapes, Sparkles, Tags, X } from "lucide-react";
 import { COLOR_FAMILIES, type ColorFamilySlug } from "@/lib/catalog/colors";
+import { collectionChoiceGroups } from "@/lib/catalog/collection-order";
 import { MOTIF_FAMILIES, type MotifFamilySlug } from "@/lib/catalog/motifs";
 import { productTypeOffersMagSafe } from "@/lib/catalog/devices";
 import { createBrand, getBulkCatalogOptions, type BulkCatalogOptions, type BulkCatalogState } from "./actions";
 import {
   applyListingEnrichment,
-  proposeListingEnrichment,
   proposeListingFromPhotos,
+  regenerateListingIdentity,
   type EnrichmentProposal,
 } from "./[id]/actions";
+
+type IdentityInput = {
+  brandId: string | null;
+  brandName: string | null;
+  characterId: string | null;
+  characterName: string | null;
+  unmatchedName?: string | null;
+};
 
 /**
  * The classification controls from the single product page: MagSafe, the ring
@@ -35,6 +44,12 @@ export function BulkCatalogEditor({
   onTitleApplied?: (title: string) => void;
 }) {
   const offersMagSafe = productTypeOffersMagSafe(productType);
+  const valueRef = useRef(value);
+  valueRef.current = value;
+  const [filingNote, setFilingNote] = useState<{
+    ok: boolean;
+    message: string;
+  } | null>(null);
   const characters = useMemo(
     () => options.brands.find((brand) => brand.id === value.brandId)?.characters ?? [],
     [options.brands, value.brandId],
@@ -63,6 +78,94 @@ export function BulkCatalogEditor({
       ? value.colors.filter((color) => color !== slug)
       : [...value.colors, slug];
     patch({ colors });
+  }
+
+  async function commitIdentity(input: IdentityInput) {
+    setFilingNote({
+      ok: true,
+      message: "Updating the name, description, and collections…",
+    });
+    try {
+      const res = await regenerateListingIdentity(productId, input);
+      setFilingNote({ ok: res.ok, message: res.message });
+      if (!res.ok) return;
+      onChange({
+        ...valueRef.current,
+        brandId: res.brandId ?? "",
+        characterId: res.characterId ?? "",
+        collectionIds: res.collectionIds,
+      });
+      if (res.title) onTitleApplied?.(res.title);
+      onOptionsChange(await getBulkCatalogOptions());
+    } catch (err) {
+      setFilingNote({
+        ok: false,
+        message: err instanceof Error ? err.message : "Could not update the listing.",
+      });
+    }
+  }
+
+  async function fileCollection(id: number) {
+    const collection = options.collections.find((item) => item.id === id);
+    if (!collection) return;
+    if (collection.slug === "originals") {
+      await commitIdentity({
+        brandId: null,
+        brandName: null,
+        characterId: null,
+        characterName: null,
+      });
+      return;
+    }
+    if (collection.kind === "brand") {
+      await commitIdentity({
+        brandId: collection.slug,
+        brandName: collection.name,
+        characterId: null,
+        characterName: null,
+      });
+      return;
+    }
+    if (collection.kind === "character" && collection.parentId != null) {
+      const parent = options.collections.find((item) => item.id === collection.parentId);
+      if (parent?.kind === "brand") {
+        await commitIdentity({
+          brandId: parent.slug,
+          brandName: parent.name,
+          characterId: collection.slug,
+          characterName: collection.name,
+        });
+        return;
+      }
+    }
+    toggleCollection(id, true);
+  }
+
+  async function unfileCollection(id: number) {
+    const collection = options.collections.find((item) => item.id === id);
+    if (collection?.kind === "character" && collection.slug === value.characterId) {
+      const brand = options.brands.find((item) => item.id === value.brandId);
+      await commitIdentity({
+        brandId: value.brandId || null,
+        brandName: brand?.name ?? null,
+        characterId: null,
+        characterName: null,
+      });
+      return;
+    }
+    if (
+      (collection?.kind === "brand" && collection.slug === value.brandId) ||
+      collection?.slug === "originals"
+    ) {
+      await commitIdentity({
+        brandId: null,
+        brandName: null,
+        characterId: null,
+        characterName: null,
+      });
+      return;
+    }
+    toggleCollection(id, false);
   }
 
   function toggleMotif(slug: MotifFamilySlug) {
@@ -115,6 +218,7 @@ export function BulkCatalogEditor({
           onBrand={setBrand}
           onCharacter={(characterId) => patch({ characterId })}
           onAssign={(brandId, characterId) => patch({ brandId, characterId })}
+          onCommitIdentity={(input) => commitIdentity(input)}
           onOptionsChange={onOptionsChange}
           onUseEnrichment={(next) => {
             patch({
@@ -129,9 +233,18 @@ export function BulkCatalogEditor({
         <CollectionPicker
           options={options.collections}
           selected={selectedCollections}
-          onAdd={(id) => toggleCollection(id, true)}
-          onRemove={(id) => toggleCollection(id, false)}
+          onAdd={(id) => void fileCollection(id)}
+          onRemove={(id) => void unfileCollection(id)}
         />
+        {filingNote && (
+          <p
+            className={`text-[11px] font-semibold ${
+              filingNote.ok ? "text-green-600" : "text-red-500"
+            }`}
+          >
+            {filingNote.message}
+          </p>
+        )}
 
         <ChipGroup
           icon={<Palette className="h-3.5 w-3.5" />}
@@ -275,6 +388,7 @@ function BrandFields({
   onBrand,
   onCharacter,
   onAssign,
+  onCommitIdentity,
   onOptionsChange,
   onUseEnrichment,
 }: {
@@ -285,6 +399,7 @@ function BrandFields({
   onBrand: (brandId: string) => void;
   onCharacter: (characterId: string) => void;
   onAssign: (brandId: string, characterId: string) => void;
+  onCommitIdentity: (input: IdentityInput) => Promise<void>;
   onOptionsChange: (next: BulkCatalogOptions) => void;
   onUseEnrichment: (next: {
     title: string;
@@ -329,6 +444,12 @@ function BrandFields({
         ].sort((a, b) => a.name.localeCompare(b.name));
         onOptionsChange({ ...options, brands });
         onBrand(res.slug);
+        void onCommitIdentity({
+          brandId: res.slug,
+          brandName: trimmed,
+          characterId: null,
+          characterName: null,
+        });
       } else {
         const brands = options.brands.map((brand) =>
           brand.id === value.brandId
@@ -340,6 +461,13 @@ function BrandFields({
         );
         onOptionsChange({ ...options, brands });
         onCharacter(res.slug);
+        const brand = options.brands.find((item) => item.id === value.brandId);
+        void onCommitIdentity({
+          brandId: value.brandId || null,
+          brandName: brand?.name ?? null,
+          characterId: res.slug,
+          characterName: trimmed,
+        });
       }
       setName("");
       setAdding(null);
@@ -360,11 +488,17 @@ function BrandFields({
   async function enrich(name: string) {
     setDetecting(true);
     setSuggestion(null);
+    setEnrichment(null);
     setNote(null);
     try {
-      const res = await proposeListingEnrichment(productId, name);
-      setNote({ ok: res.ok, message: res.message });
-      setEnrichment(res.proposal);
+      await onCommitIdentity({
+        brandId: null,
+        brandName: null,
+        characterId: null,
+        characterName: null,
+        unmatchedName: name,
+      });
+      setHint("");
     } catch (err) {
       setNote({
         ok: false,
@@ -436,7 +570,17 @@ function BrandFields({
           Brand
           <select
             value={value.brandId}
-            onChange={(event) => onBrand(event.target.value)}
+            onChange={(event) => {
+              const brandId = event.target.value;
+              onBrand(brandId);
+              const brand = options.brands.find((item) => item.id === brandId);
+              void onCommitIdentity({
+                brandId: brandId || null,
+                brandName: brand?.name ?? null,
+                characterId: null,
+                characterName: null,
+              });
+            }}
             className="mt-1 w-full rounded-xl border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm outline-none focus:border-[var(--primary)]"
           >
             <option value="">No brand</option>
@@ -451,7 +595,18 @@ function BrandFields({
           Character
           <select
             value={value.characterId}
-            onChange={(event) => onCharacter(event.target.value)}
+            onChange={(event) => {
+              const characterId = event.target.value;
+              onCharacter(characterId);
+              const brand = options.brands.find((item) => item.id === value.brandId);
+              const character = characters.find((item) => item.id === characterId);
+              void onCommitIdentity({
+                brandId: value.brandId || null,
+                brandName: brand?.name ?? null,
+                characterId: characterId || null,
+                characterName: character?.name ?? null,
+              });
+            }}
             disabled={!value.brandId || characters.length === 0}
             className="mt-1 w-full rounded-xl border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm outline-none focus:border-[var(--primary)] disabled:opacity-50"
           >
@@ -649,14 +804,18 @@ function CollectionPicker({
 }) {
   const [query, setQuery] = useState("");
   const [pick, setPick] = useState("");
-  const available = useMemo(() => {
+  const groups = useMemo(() => {
     const chosen = new Set(selected.map((collection) => collection.id));
     const needle = query.trim().toLowerCase();
-    return options.filter((collection) => {
+    const available = options.filter((collection) => {
       if (chosen.has(collection.id)) return false;
       if (!needle) return true;
-      return collection.pathLabel.toLowerCase().includes(needle);
+      return (
+        collection.pathLabel.toLowerCase().includes(needle) ||
+        collection.name.toLowerCase().includes(needle)
+      );
     });
+    return collectionChoiceGroups(available);
   }, [options, query, selected]);
 
   return (
@@ -694,10 +853,14 @@ function CollectionPicker({
           className="min-w-0 flex-1 rounded-xl border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm outline-none focus:border-[var(--primary)]"
         >
           <option value="">Add a collection</option>
-          {available.slice(0, 80).map((collection) => (
-            <option key={collection.id} value={collection.id}>
-              {collection.pathLabel}
-            </option>
+          {groups.map((group) => (
+            <optgroup key={group.label} label={group.label}>
+              {group.items.map((collection) => (
+                <option key={collection.id} value={collection.id}>
+                  {collection.name}
+                </option>
+              ))}
+            </optgroup>
           ))}
         </select>
         <button

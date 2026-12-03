@@ -68,6 +68,7 @@ import {
 import {
   loadProductTitleState,
   proposeListingTitle,
+  rewriteTitleKeepingBrand,
   stripIdentityTerms,
   type TitleProposalMode,
   type TitleProposalResult,
@@ -1420,6 +1421,134 @@ export async function applyListingEnrichment(
     characterId: resolved.character?.id ?? null,
     collectionIds: membership?.collections.map((row) => row.collectionId) ?? [],
   };
+}
+
+/**
+ * Rewrite the title and description for the identity the operator just chose,
+ * and file the product in that brand or character collection.
+ *
+ * A typed name the registry does not know yet is added, the same way Detect
+ * does. Clearing the brand files the product in Originals and takes that
+ * name back out of the title and description.
+ */
+export async function regenerateListingIdentity(
+  productId: number,
+  input: {
+    brandId: string | null;
+    brandName: string | null;
+    characterId: string | null;
+    characterName: string | null;
+    unmatchedName?: string | null;
+  },
+): Promise<{
+  ok: boolean;
+  message: string;
+  title: string | null;
+  brandId: string | null;
+  characterId: string | null;
+  collectionIds: number[];
+}> {
+  const session = await requireAdmin(await headers());
+  if (!session) {
+    return {
+      ok: false,
+      message: "Not authorized.",
+      title: null,
+      brandId: null,
+      characterId: null,
+      collectionIds: [],
+    };
+  }
+
+  const label = presentName(
+    input.characterName || input.brandName || input.unmatchedName || "",
+  );
+  if (!label) {
+    const previous = await db.query.products.findFirst({
+      where: eq(products.id, productId),
+      columns: { description: true, brandName: true, characterName: true },
+    });
+    const cleared = await updateProductBrand(productId, null, null);
+    if (!cleared.ok) {
+      return {
+        ok: false,
+        message: cleared.message,
+        title: null,
+        brandId: null,
+        characterId: null,
+        collectionIds: [],
+      };
+    }
+    const rewritten = await rewriteTitleKeepingBrand(productId);
+    let title: string | null = null;
+    if (rewritten.title) {
+      const saved = await updateProductTitle(productId, rewritten.title);
+      if (saved.ok && saved.title) title = saved.title;
+    }
+    const previousId = classifyBrandContext([
+      previous?.brandName,
+      previous?.characterName,
+    ]);
+    const strip = [
+      ...(previousId.characterId ? characterTerms(previousId.characterId) : []),
+      ...(previousId.brandId ? brandTerms(previousId.brandId) : []),
+    ];
+    if (strip.length > 0 && previous?.description) {
+      const description = stripIdentityTerms(previous.description, strip);
+      if (description && description !== previous.description) {
+        await db
+          .update(products)
+          .set({ description, updatedAt: new Date() })
+          .where(eq(products.id, productId));
+      }
+    }
+    const membership = await db.query.products.findFirst({
+      where: eq(products.id, productId),
+      columns: { id: true },
+      with: { collections: { columns: { collectionId: true } } },
+    });
+    return {
+      ok: true,
+      message: title
+        ? `Listing updated for Originals. “${title}”.`
+        : "Filed in Originals.",
+      title,
+      brandId: null,
+      characterId: null,
+      collectionIds:
+        membership?.collections.map((row) => row.collectionId) ?? [],
+    };
+  }
+
+  const drafted = await proposeListingEnrichment(
+    productId,
+    label,
+    input.brandId
+      ? {
+          brandId: input.brandId,
+          brandName: input.brandName || label,
+          characterId: input.characterId,
+          characterName: input.characterName,
+        }
+      : null,
+  );
+  if (!drafted.ok || !drafted.proposal?.title || !drafted.proposal.description) {
+    return {
+      ok: false,
+      message: drafted.message,
+      title: null,
+      brandId: null,
+      characterId: null,
+      collectionIds: [],
+    };
+  }
+  return applyListingEnrichment(productId, {
+    title: drafted.proposal.title,
+    description: drafted.proposal.description,
+    brandId: drafted.proposal.brandId,
+    characterId: drafted.proposal.characterId,
+    name: drafted.proposal.name,
+  });
 }
 
 function presentName(raw: string): string {

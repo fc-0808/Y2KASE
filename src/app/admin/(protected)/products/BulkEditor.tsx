@@ -82,7 +82,8 @@ import {
   type BulkEditProduct,
   type PerProductSave,
 } from "./actions";
-import { updateProductBrand } from "./[id]/actions";
+import { regenerateListingIdentity } from "./[id]/actions";
+import { collectionChoiceGroups } from "@/lib/catalog/collection-order";
 import { BulkCatalogEditor } from "./BulkCatalogEditor";
 import {
   setImageVariationTag,
@@ -409,9 +410,15 @@ function SharedCatalogApply({ productIds }: { productIds: number[] }) {
 
   const characters =
     options?.brands.find((brand) => brand.id === brandId)?.characters ?? [];
-  const collections = (options?.collections ?? []).filter((collection) =>
-    collection.pathLabel.toLowerCase().includes(query.trim().toLowerCase()),
-  );
+  const collections = (options?.collections ?? []).filter((collection) => {
+    const needle = query.trim().toLowerCase();
+    if (!needle) return true;
+    return (
+      collection.pathLabel.toLowerCase().includes(needle) ||
+      collection.name.toLowerCase().includes(needle)
+    );
+  });
+  const collectionGroups = collectionChoiceGroups(collections);
   const ready =
     magsafe !== "" || ring !== "" || applyBrand || collectionId !== "";
 
@@ -437,10 +444,26 @@ function SharedCatalogApply({ productIds }: { productIds: number[] }) {
         }
         notes.push(res.message);
       }
-      if (applyBrand) {
+      const chosen = options?.collections.find(
+        (collection) => collection.id === Number(collectionId),
+      );
+      const identityCollection =
+        collectionMode === "add" &&
+        chosen &&
+        (chosen.slug === "originals" ||
+          chosen.kind === "brand" ||
+          chosen.kind === "character");
+      if (applyBrand && !identityCollection) {
+        const brand = options?.brands.find((item) => item.id === brandId);
+        const character = brand?.characters.find((item) => item.id === characterId);
         const results = await Promise.all(
           productIds.map((id) =>
-            updateProductBrand(id, brandId || null, characterId || null),
+            regenerateListingIdentity(id, {
+              brandId: brandId || null,
+              brandName: brand?.name ?? null,
+              characterId: characterId || null,
+              characterName: character?.name ?? null,
+            }),
           ),
         );
         const failed = results.find((result) => !result.ok);
@@ -450,10 +473,44 @@ function SharedCatalogApply({ productIds }: { productIds: number[] }) {
           return;
         }
         notes.push(
-          `Set brand on ${productIds.length} product${productIds.length === 1 ? "" : "s"}.`,
+          `Updated the name, description, and collections on ${productIds.length} product${productIds.length === 1 ? "" : "s"}.`,
         );
       }
-      if (collectionId) {
+      if (collectionId && identityCollection && chosen) {
+        const parent =
+          chosen.parentId == null
+            ? null
+            : options?.collections.find((item) => item.id === chosen.parentId);
+        const results = await Promise.all(
+          productIds.map((id) =>
+            regenerateListingIdentity(id, {
+              brandId:
+                chosen.slug === "originals"
+                  ? null
+                  : chosen.kind === "brand"
+                    ? chosen.slug
+                    : (parent?.slug ?? null),
+              brandName:
+                chosen.slug === "originals"
+                  ? null
+                  : chosen.kind === "brand"
+                    ? chosen.name
+                    : (parent?.name ?? null),
+              characterId: chosen.kind === "character" ? chosen.slug : null,
+              characterName: chosen.kind === "character" ? chosen.name : null,
+            }),
+          ),
+        );
+        const failed = results.find((result) => !result.ok);
+        if (failed) {
+          setOk(false);
+          setMessage(failed.message);
+          return;
+        }
+        notes.push(
+          `Updated ${productIds.length} listing${productIds.length === 1 ? "" : "s"} for ${chosen.name}.`,
+        );
+      } else if (collectionId) {
         const id = Number(collectionId);
         const res =
           collectionMode === "add"
@@ -475,8 +532,9 @@ function SharedCatalogApply({ productIds }: { productIds: number[] }) {
     <div className="rounded-2xl border border-[var(--border)] p-3.5">
       <p className="text-sm font-bold">Catalog for every selected product</p>
       <p className="mt-1 text-xs text-[var(--foreground)]/60">
-        MagSafe, ring holder, brand, character and collection membership. Leave
-        a control blank to leave that field alone.
+        MagSafe, the ring holder, and the brand, character, or collection.
+        Choosing a brand, character, or character collection also rewrites the
+        name and description. Leave a control blank to leave that field alone.
       </p>
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
         <label className="text-xs font-semibold">
@@ -563,10 +621,14 @@ function SharedCatalogApply({ productIds }: { productIds: number[] }) {
           className="min-w-0 flex-1 rounded-xl border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm"
         >
           <option value="">Collection</option>
-          {collections.slice(0, 80).map((collection) => (
-            <option key={collection.id} value={collection.id}>
-              {collection.pathLabel}
-            </option>
+          {collectionGroups.map((group) => (
+            <optgroup key={group.label} label={group.label}>
+              {group.items.map((collection) => (
+                <option key={collection.id} value={collection.id}>
+                  {collection.name}
+                </option>
+              ))}
+            </optgroup>
           ))}
         </select>
         <select

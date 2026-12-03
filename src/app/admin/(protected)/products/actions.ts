@@ -1589,7 +1589,14 @@ export type BulkCatalogOptions = {
     name: string;
     characters: { id: string; name: string }[];
   }[];
-  collections: { id: number; pathLabel: string; kind: string }[];
+  collections: {
+    id: number;
+    slug: string;
+    name: string;
+    pathLabel: string;
+    kind: string;
+    parentId: number | null;
+  }[];
 };
 
 /** Classification edited beside variations. Saved with the rest of the draft. */
@@ -1645,8 +1652,11 @@ export async function getBulkCatalogOptions(): Promise<BulkCatalogOptions> {
     })),
     collections: collectionRows.map((collection) => ({
       id: collection.id,
+      slug: collection.slug,
+      name: collection.name,
       pathLabel: collection.pathLabel,
       kind: collection.kind,
+      parentId: collection.parentId,
     })),
   };
 }

@@ -7,7 +7,7 @@ import { Check, Loader2, Sparkles, TriangleAlert, X } from "lucide-react";
 import type { BrandOption } from "@/lib/catalog/brands";
 import {
   reclassifyBrandFromVision,
-  updateProductBrand,
+  regenerateListingIdentity,
   type BrandSuggestion,
 } from "./actions";
 
@@ -116,11 +116,14 @@ export function BrandReassignmentCard({
 
   function save() {
     startSaving(async () => {
-      const res = await updateProductBrand(
-        productId,
-        brandId || null,
-        characterId || null,
-      );
+      const brand = options.find((option) => option.id === brandId);
+      const character = brand?.characters.find((option) => option.id === characterId);
+      const res = await regenerateListingIdentity(productId, {
+        brandId: brandId || null,
+        brandName: brand?.name ?? null,
+        characterId: characterId || null,
+        characterName: character?.name ?? null,
+      });
       setResult({ ok: res.ok, message: res.message });
       if (res.ok) {
         setEditing(false);
