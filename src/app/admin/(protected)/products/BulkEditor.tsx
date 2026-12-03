@@ -2420,12 +2420,33 @@ function ThumbFigure({
   proposed?: boolean;
   onEnlarge: (url: string, title: string) => void;
 }) {
+  const anchor = useRef<HTMLElement>(null);
+  const [popout, setPopout] = useState<{ top: number; left: number } | null>(null);
+
+  function placePopout() {
+    const rect = anchor.current?.getBoundingClientRect();
+    if (!rect || !url) return;
+    const width = 288;
+    const height = 360;
+    const gap = 10;
+    let left = rect.right + gap;
+    if (left + width > window.innerWidth - 8) left = Math.max(8, rect.left - width - gap);
+    let top = rect.top + rect.height / 2 - height / 2;
+    top = Math.min(Math.max(8, top), window.innerHeight - height - 8);
+    setPopout({ top, left });
+  }
+
   return (
-    <figure className="flex flex-col items-center gap-1">
+    <figure
+      ref={anchor}
+      className="flex flex-col items-center gap-1"
+      onMouseEnter={placePopout}
+      onMouseLeave={() => setPopout(null)}
+    >
       {url ? (
         <button
           type="button"
-          title={`Enlarge ${label.toLowerCase()} thumbnail`}
+          title={`${label} thumbnail`}
           onClick={() => onEnlarge(url, `${label} thumbnail`)}
           className="rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
         >
@@ -2441,6 +2462,31 @@ function ThumbFigure({
       >
         {label}
       </figcaption>
+      {popout && url && (
+        <div
+          className="pointer-events-none fixed z-[80] overflow-hidden rounded-2xl bg-white shadow-2xl ring-1 ring-black/10"
+          style={{ top: popout.top, left: popout.left, width: 288, height: 360 }}
+        >
+          <div className="relative h-full w-full p-3">
+            <Image
+              src={url}
+              alt=""
+              fill
+              sizes="288px"
+              className="object-contain p-3"
+            />
+          </div>
+          <span
+            className={`absolute left-3 top-3 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
+              proposed
+                ? "bg-amber-100 text-amber-800"
+                : "bg-white/90 text-[var(--foreground)]/70 ring-1 ring-black/5"
+            }`}
+          >
+            {label}
+          </span>
+        </div>
+      )}
     </figure>
   );
 }
@@ -2748,7 +2794,7 @@ function BulkThumbnailTools({
     <div className="rounded-2xl border border-[var(--border)] p-3">
       <p className="text-sm font-bold">Thumbnails</p>
       <p className="mt-0.5 text-xs text-[var(--foreground)]/55">
-        Click a thumbnail to enlarge it. Approve makes the generated image the
+        Rest on a thumbnail to enlarge it. Approve makes the generated image the
         current listing thumbnail.
       </p>
       <div className="mt-3">
