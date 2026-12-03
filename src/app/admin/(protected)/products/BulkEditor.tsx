@@ -743,6 +743,7 @@ function IndividualWorkspace({
         setOrder(ordered);
         setDrafts(nextDrafts);
         setBaseline(nextBaseline);
+        setChecked(new Set(ordered));
         setActiveId(ordered[0] ?? null);
         setLoading(false);
       })
