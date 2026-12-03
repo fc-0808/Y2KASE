@@ -27,6 +27,7 @@ import {
   type BrandConfidence,
 } from "@/lib/catalog/brands";
 import { applyBrandAssignment } from "@/lib/catalog/brand-assignment";
+import { createBrandEntry } from "@/lib/catalog/brand-admin";
 import {
   ensureBrandRegistry,
   resolveSavedBrand,
@@ -967,24 +968,6 @@ export async function proposeListingEnrichment(
 
   await ensureBrandRegistry();
   const found = classifyBrandContext([name]);
-  if (!found.brandId || !found.brand) {
-    return {
-      ok: true,
-      message: `${name} is not in the brand list yet. Add it, then Detect can draft the listing.`,
-      proposal: {
-        name,
-        brandId: null,
-        brandName: null,
-        characterId: null,
-        characterName: null,
-        unmatchedName: name,
-        title: null,
-        description: null,
-        collections: [],
-      },
-    };
-  }
-
   const state = await loadProductTitleState(productId);
   const product = await db.query.products.findFirst({
     where: eq(products.id, productId),
@@ -994,7 +977,8 @@ export async function proposeListingEnrichment(
     return { ok: false, message: "Product not found.", proposal: null };
   }
 
-  const ip = found.character ?? found.brand;
+  const known = Boolean(found.brandId && found.brand);
+  const ip = known ? (found.character ?? found.brand!) : name;
   const facts = { ...state.facts, ip, ipConfirmed: true as const };
   const title = repairListingTitle(state.title, facts).title;
   const validated = validateTitle(title);
@@ -1028,14 +1012,16 @@ export async function proposeListingEnrichment(
 
   return {
     ok: true,
-    message: `Drafted from “${name}”. Device fit and MagSafe are unchanged. Nothing is saved until you use this.`,
+    message: known
+      ? `Drafted from “${name}”. Device fit and MagSafe are unchanged. Nothing is saved until you use this.`
+      : `${name} is not in the brand list yet. Use this to add the collection and file this product there.`,
     proposal: {
       name,
       brandId: found.brandId,
       brandName: found.brand,
       characterId: found.characterId,
       characterName: found.character,
-      unmatchedName: null,
+      unmatchedName: known ? null : name,
       title: validated.title,
       description,
       collections,
@@ -1048,21 +1034,50 @@ export async function applyListingEnrichment(
   input: {
     title: string;
     description: string;
-    brandId: string;
+    brandId: string | null;
     characterId: string | null;
+    name: string;
   },
-): Promise<{ ok: boolean; message: string; title: string | null; collectionIds: number[] }> {
+): Promise<{
+  ok: boolean;
+  message: string;
+  title: string | null;
+  brandId: string | null;
+  characterId: string | null;
+  collectionIds: number[];
+}> {
   const session = await requireAdmin(await headers());
   if (!session) {
-    return { ok: false, message: "Not authorized.", title: null, collectionIds: [] };
+    return {
+      ok: false,
+      message: "Not authorized.",
+      title: null,
+      brandId: null,
+      characterId: null,
+      collectionIds: [],
+    };
   }
   const validated = validateTitle(input.title);
   if ("error" in validated) {
-    return { ok: false, message: validated.error, title: null, collectionIds: [] };
+    return {
+      ok: false,
+      message: validated.error,
+      title: null,
+      brandId: null,
+      characterId: null,
+      collectionIds: [],
+    };
   }
   const description = input.description.replace(/\s+/g, " ").trim();
   if (!description) {
-    return { ok: false, message: "Description is empty.", title: null, collectionIds: [] };
+    return {
+      ok: false,
+      message: "Description is empty.",
+      title: null,
+      brandId: null,
+      characterId: null,
+      collectionIds: [],
+    };
   }
   const forbidden = findForbiddenScript(description);
   if (forbidden) {
@@ -1070,13 +1085,51 @@ export async function applyListingEnrichment(
       ok: false,
       message: `Description contains ${forbidden} characters — storefront copy is English-only.`,
       title: null,
+      brandId: null,
+      characterId: null,
       collectionIds: [],
     };
   }
 
-  const resolved = await resolveSavedBrand(input.brandId, input.characterId);
+  let brandId = input.brandId;
+  let characterId = input.characterId;
+  if (!brandId) {
+    const created = await createBrandEntry({
+      name: presentName(input.name),
+      aliases: [],
+      parentBrandId: null,
+    });
+    if (!created.ok) {
+      await ensureBrandRegistry();
+      const existing = classifyBrandContext([input.name]);
+      if (!existing.brandId) {
+        return {
+          ok: false,
+          message: created.message,
+          title: null,
+          brandId: null,
+          characterId: null,
+          collectionIds: [],
+        };
+      }
+      brandId = existing.brandId;
+      characterId = existing.characterId;
+    } else {
+      brandId = created.slug;
+      characterId = null;
+    }
+  }
+
+  const resolved = await resolveSavedBrand(brandId, characterId);
   if (!resolved.ok) {
-    return { ok: false, message: resolved.reason, title: null, collectionIds: [] };
+    return {
+      ok: false,
+      message: resolved.reason,
+      title: null,
+      brandId: null,
+      characterId: null,
+      collectionIds: [],
+    };
   }
 
   await applyBrandAssignment(productId, {
@@ -1112,6 +1165,8 @@ export async function applyListingEnrichment(
     ok: true,
     message: `Listing updated.${describeFiling(filing)}`,
     title: validated.title,
+    brandId: resolved.brand.id,
+    characterId: resolved.character?.id ?? null,
     collectionIds: membership?.collections.map((row) => row.collectionId) ?? [],
   };
 }

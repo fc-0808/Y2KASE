@@ -1254,11 +1254,6 @@ function IndividualWorkspace({
                 </Link>
               </div>
 
-              <BulkThumbnailTools
-                product={activeMeta}
-                onChanged={() => refreshThumbnail(activeMeta.id)}
-              />
-
               {activeMeta.mediaWarning && (
                 <div className="flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2.5 text-xs font-medium text-amber-800">
                   <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" />
@@ -1479,6 +1474,11 @@ function IndividualWorkspace({
                     [activeMeta.id]: { ...prev[activeMeta.id], title },
                   }))
                 }
+              />
+
+              <BulkThumbnailTools
+                product={activeMeta}
+                onChanged={() => refreshThumbnail(activeMeta.id)}
               />
 
               <div className="rounded-2xl border border-[var(--border)] p-3.5">

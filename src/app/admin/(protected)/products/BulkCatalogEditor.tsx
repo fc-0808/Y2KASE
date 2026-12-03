@@ -5,7 +5,7 @@ import { Loader2, Magnet, Palette, Plus, Shapes, Sparkles, Tags, X } from "lucid
 import { COLOR_FAMILIES, type ColorFamilySlug } from "@/lib/catalog/colors";
 import { MOTIF_FAMILIES, type MotifFamilySlug } from "@/lib/catalog/motifs";
 import { productTypeOffersMagSafe } from "@/lib/catalog/devices";
-import { createBrand, type BulkCatalogOptions, type BulkCatalogState } from "./actions";
+import { createBrand, getBulkCatalogOptions, type BulkCatalogOptions, type BulkCatalogState } from "./actions";
 import {
   applyListingEnrichment,
   proposeListingEnrichment,
@@ -163,39 +163,23 @@ function EnrichmentCard({
   busy,
   onChange,
   onDismiss,
-  onAddBrand,
   onUse,
 }: {
   proposal: EnrichmentProposal;
   busy: boolean;
   onChange: (next: EnrichmentProposal) => void;
   onDismiss: () => void;
-  onAddBrand: () => void;
   onUse: () => void;
 }) {
   if (proposal.unmatchedName) {
     return (
-      <div className="mt-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11px]">
+      <div className="mt-2 space-y-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-[11px]">
         <p className="font-semibold text-amber-900">
-          {proposal.unmatchedName} is not in the brand list yet.
+          {proposal.unmatchedName} is not a collection yet. Use this to create
+          it and file this product there.
         </p>
-        <div className="mt-2 flex gap-2">
-          <button
-            type="button"
-            disabled={busy}
-            onClick={onAddBrand}
-            className="rounded-full bg-[var(--primary)] px-3 py-1 text-xs font-bold text-white disabled:opacity-40"
-          >
-            {busy ? "Adding…" : `Add ${proposal.unmatchedName}`}
-          </button>
-          <button
-            type="button"
-            onClick={onDismiss}
-            className="rounded-full px-2 py-1 font-semibold text-[var(--foreground)]/60"
-          >
-            Dismiss
-          </button>
-        </div>
+        <ProposalFields proposal={proposal} onChange={onChange} />
+        <ProposalActions busy={busy} proposal={proposal} onUse={onUse} onDismiss={onDismiss} />
       </div>
     );
   }
@@ -207,6 +191,26 @@ function EnrichmentCard({
         {proposal.characterName ? ` · ${proposal.characterName}` : ""}. Device
         fit and MagSafe stay as they are.
       </p>
+      <ProposalFields proposal={proposal} onChange={onChange} />
+      <p className="text-[11px] text-[var(--foreground)]/60">
+        {proposal.collections.length > 0
+          ? `Files under ${proposal.collections.map((collection) => collection.name).join(", ")}.`
+          : "Use this creates the collection if it is missing, then files this product there."}
+      </p>
+      <ProposalActions busy={busy} proposal={proposal} onUse={onUse} onDismiss={onDismiss} />
+    </div>
+  );
+}
+
+function ProposalFields({
+  proposal,
+  onChange,
+}: {
+  proposal: EnrichmentProposal;
+  onChange: (next: EnrichmentProposal) => void;
+}) {
+  return (
+    <>
       <label className="block text-[11px] font-semibold">
         Title
         <textarea
@@ -227,28 +231,38 @@ function EnrichmentCard({
           className="mt-1 w-full rounded-xl border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm font-normal outline-none focus:border-[var(--primary)]"
         />
       </label>
-      <p className="text-[11px] text-[var(--foreground)]/60">
-        {proposal.collections.length > 0
-          ? `Files under ${proposal.collections.map((collection) => collection.name).join(", ")}.`
-          : "No matching collection is in the database yet. A taxonomy sync adds it."}
-      </p>
-      <div className="flex gap-2">
-        <button
-          type="button"
-          disabled={busy || !proposal.title?.trim() || !proposal.description?.trim()}
-          onClick={onUse}
-          className="rounded-full bg-[var(--primary)] px-3 py-1 text-xs font-bold text-white disabled:opacity-40"
-        >
-          {busy ? "Saving…" : "Use this"}
-        </button>
-        <button
-          type="button"
-          onClick={onDismiss}
-          className="rounded-full px-2 py-1 text-[11px] font-semibold text-[var(--foreground)]/60"
-        >
-          Dismiss
-        </button>
-      </div>
+    </>
+  );
+}
+
+function ProposalActions({
+  busy,
+  proposal,
+  onUse,
+  onDismiss,
+}: {
+  busy: boolean;
+  proposal: EnrichmentProposal;
+  onUse: () => void;
+  onDismiss: () => void;
+}) {
+  return (
+    <div className="flex gap-2">
+      <button
+        type="button"
+        disabled={busy || !proposal.title?.trim() || !proposal.description?.trim()}
+        onClick={onUse}
+        className="rounded-full bg-[var(--primary)] px-3 py-1 text-xs font-bold text-white disabled:opacity-40"
+      >
+        {busy ? "Saving…" : "Use this"}
+      </button>
+      <button
+        type="button"
+        onClick={onDismiss}
+        className="rounded-full px-2 py-1 text-[11px] font-semibold text-[var(--foreground)]/60"
+      >
+        Dismiss
+      </button>
     </div>
   );
 }
@@ -494,39 +508,9 @@ function BrandFields({
           busy={busy || detecting}
           onChange={setEnrichment}
           onDismiss={() => setEnrichment(null)}
-          onAddBrand={async () => {
-            if (!enrichment.unmatchedName) return;
-            setBusy(true);
-            setNote(null);
-            try {
-              const res = await createBrand({
-                name: enrichment.unmatchedName,
-                aliases: "",
-                parentBrandId: null,
-              });
-              if (!res.ok) {
-                setNote({ ok: false, message: res.message });
-                return;
-              }
-              onOptionsChange({
-                ...options,
-                brands: [
-                  ...options.brands,
-                  { id: res.slug, name: enrichment.unmatchedName, characters: [] },
-                ].sort((a, b) => a.name.localeCompare(b.name)),
-              });
-              await enrich(enrichment.unmatchedName);
-            } catch (err) {
-              setNote({
-                ok: false,
-                message: err instanceof Error ? err.message : "Could not add that.",
-              });
-            } finally {
-              setBusy(false);
-            }
-          }}
           onUse={async () => {
-            if (!enrichment.brandId || !enrichment.title || !enrichment.description) return;
+            if (!enrichment.title || !enrichment.description) return;
+            if (!enrichment.brandId && !enrichment.name) return;
             setBusy(true);
             setNote(null);
             try {
@@ -535,13 +519,15 @@ function BrandFields({
                 description: enrichment.description,
                 brandId: enrichment.brandId,
                 characterId: enrichment.characterId,
+                name: enrichment.name,
               });
               setNote({ ok: res.ok, message: res.message });
-              if (!res.ok || !res.title) return;
+              if (!res.ok || !res.title || !res.brandId) return;
+              onOptionsChange(await getBulkCatalogOptions());
               onUseEnrichment({
                 title: res.title,
-                brandId: enrichment.brandId,
-                characterId: enrichment.characterId ?? "",
+                brandId: res.brandId,
+                characterId: res.characterId ?? "",
                 collectionIds: res.collectionIds,
               });
               setEnrichment(null);
