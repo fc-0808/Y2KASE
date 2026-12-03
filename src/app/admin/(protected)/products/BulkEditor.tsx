@@ -98,7 +98,6 @@ import {
   actionsForThumbnailPhase,
   primaryThumbnailAction,
   thumbnailActionBlock,
-  thumbnailCanReapprove,
   thumbnailStudioPhase,
   type ThumbnailProposalView,
   type ThumbnailStudioAction,
@@ -639,6 +638,7 @@ function IndividualWorkspace({
   const savingRef = useRef(false);
   const saveQueued = useRef(false);
   const inflightSave = useRef<Promise<void> | null>(null);
+  const autosaveHold = useRef(0);
   const saveGen = useRef(0);
   const failedSave = useRef<string | null>(null);
   const undoStack = useRef<{ id: number; draft: Draft }[]>([]);
@@ -879,7 +879,7 @@ function IndividualWorkspace({
   }
 
   function persistDirty(): Promise<void> {
-    if (savingRef.current) {
+    if (autosaveHold.current > 0 || savingRef.current) {
       saveQueued.current = true;
       return inflightSave.current ?? Promise.resolve();
     }
@@ -974,6 +974,19 @@ function IndividualWorkspace({
     }, 400);
     return () => window.clearTimeout(timer);
   }, [loading, drafts, baseline, order]);
+
+  async function beginThumbnailEdit() {
+    autosaveHold.current += 1;
+    if (inflightSave.current) await inflightSave.current;
+  }
+
+  function endThumbnailEdit() {
+    autosaveHold.current = Math.max(0, autosaveHold.current - 1);
+    if (saveQueued.current || autosaveHold.current === 0) {
+      saveQueued.current = false;
+      void persistDirty();
+    }
+  }
 
   function openThumbnail(url: string, title: string) {
     setViewer({ url, title });
@@ -1470,6 +1483,8 @@ function IndividualWorkspace({
               <BulkThumbnailTools
                 product={activeMeta}
                 onChanged={() => refreshThumbnail(activeMeta.id)}
+                onBegin={beginThumbnailEdit}
+                onEnd={endThumbnailEdit}
                 onEnlarge={openThumbnail}
               />
 
@@ -2513,10 +2528,14 @@ const THUMB_ACTION_LABEL: Record<ThumbnailStudioAction, string> = {
 function BulkThumbnailTools({
   product,
   onChanged,
+  onBegin,
+  onEnd,
   onEnlarge,
 }: {
   product: BulkEditProduct;
   onChanged: () => Promise<void>;
+  onBegin: () => Promise<void>;
+  onEnd: () => void;
   onEnlarge: (url: string, title: string) => void;
 }) {
   const fileRef = useRef<HTMLInputElement>(null);
@@ -2539,15 +2558,26 @@ function BulkThumbnailTools({
   const phase = thumbnailStudioPhase(proposal);
   const currentUrl = product.currentThumbnailUrl;
   const proposalUrl = product.proposedThumbnailUrl;
-  const canReapprove = thumbnailCanReapprove(phase, currentUrl, proposalUrl);
-  const actions = canReapprove
-    ? (["approve", ...actionsForThumbnailPhase(phase)] as ThumbnailStudioAction[])
-    : actionsForThumbnailPhase(phase);
-  const primary = canReapprove ? "approve" : primaryThumbnailAction(phase);
+  const approved = product.proposedThumbnailStatus === "approved";
+  const actions = actionsForThumbnailPhase(phase).filter(
+    (action) => !(approved && action === "approve"),
+  );
+  const primary = approved ? "regenerate" : primaryThumbnailAction(phase);
   const history = {
     previous: product.proposalPreviousCount,
     next: product.proposalNextCount,
   };
+  const replaced = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!approved || !proposalUrl || proposalUrl === currentUrl) return;
+    const key = `${product.id}:${proposalUrl}`;
+    if (replaced.current === key) return;
+    replaced.current = key;
+    void run("Update thumbnail", () => approveThumbnailProposal(product.id, false));
+    // The approved preview is applied once. A later photo change gets a new key.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [approved, currentUrl, product.id, proposalUrl]);
 
   async function run(
     label: string,
@@ -2557,19 +2587,25 @@ function BulkThumbnailTools({
     setActive(label);
     setFailed(null);
     setMessage(null);
+    await onBegin();
     try {
       const res = await fn();
       if (!res.ok) {
         setFailed(res.message || `${label} failed.`);
         return;
       }
-      setMessage(res.message.trim() || `${label} complete.`);
+      setMessage(
+        label === "Update thumbnail"
+          ? null
+          : res.message.trim() || `${label} complete.`,
+      );
       await onChanged();
     } catch (err) {
       setFailed(err instanceof Error ? err.message : `${label} failed.`);
     } finally {
       setBusy(false);
       setActive(null);
+      onEnd();
     }
   }
 
@@ -2630,6 +2666,7 @@ function BulkThumbnailTools({
     setFailed(null);
     setMessage(null);
     void (async () => {
+      await onBegin();
       try {
         const body = new FormData();
         body.append("productId", String(product.id));
@@ -2653,6 +2690,7 @@ function BulkThumbnailTools({
       } finally {
         setBusy(false);
         setActive(null);
+        onEnd();
       }
     })();
   }

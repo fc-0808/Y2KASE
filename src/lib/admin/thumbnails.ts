@@ -180,7 +180,9 @@ export async function approveProposal(
     ok: true,
     message: publish
       ? "Thumbnail approved and published."
-      : "Thumbnail approved.",
+      : reapply
+        ? "Listing thumbnail updated."
+        : "Thumbnail approved.",
     published: publish,
   };
 }

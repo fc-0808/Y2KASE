@@ -242,15 +242,13 @@ export function ProductThumbnailStudio({
   const canReapprove = thumbnailCanReapprove(phase, currentUrl, proposalUrl);
   const normalized = isNormalizedListingThumbnail(currentFilename);
   const locked = busy || transitionPending;
-  const shownActions = canReapprove
-    ? (["approve", ...actions] as ThumbnailStudioAction[])
-    : actions;
-  const primaryAction = canReapprove ? "approve" : primary;
+  const shownActions = actions;
+  const primaryAction = primary;
 
   const lead = shownActions.filter(
     (action) =>
       action === primaryAction ||
-      ((phase === "review" || canReapprove) && action === "regenerate"),
+      (phase === "review" && action === "regenerate"),
   );
   const rest = shownActions.filter((action) => !lead.includes(action));
 
@@ -265,11 +263,15 @@ export function ProductThumbnailStudio({
     startTransition(async () => {
       try {
         const res = await fn();
-        flash(
-          res.ok && !res.message.trim()
-            ? { ok: true, message: `${label} complete.` }
-            : res,
-        );
+        if (label === "Update thumbnail") {
+          if (!res.ok) flash(res);
+        } else {
+          flash(
+            res.ok && !res.message.trim()
+              ? { ok: true, message: `${label} complete.` }
+              : res,
+          );
+        }
         await router.refresh();
       } catch (err) {
         flash({
@@ -359,6 +361,15 @@ export function ProductThumbnailStudio({
     }
   }
 
+  const replaced = useRef<string | null>(null);
+  useEffect(() => {
+    if (!canReapprove || !proposalUrl) return;
+    const key = `${productId}:${proposalUrl}`;
+    if (replaced.current === key) return;
+    replaced.current = key;
+    void run("Update thumbnail", () => approveThumbnailProposal(productId, false));
+  }, [canReapprove, productId, proposalUrl]);
+
   const proposalHeading =
     phase === "flagged"
       ? "Flagged thumbnail"
@@ -369,7 +380,7 @@ export function ProductThumbnailStudio({
     phase === "flagged"
       ? "Held back. This is not the listing image."
       : canReapprove
-        ? "Not what shoppers see. Approve to make this the current thumbnail."
+        ? "This approved thumbnail is replacing the current one."
         : "Not live yet. Approve to replace the image on the left.";
   const proposalBadge =
     phase === "flagged" ? "Flagged" : canReapprove ? "Not live" : "Needs approval";
@@ -401,7 +412,7 @@ export function ProductThumbnailStudio({
           </div>
           <p className="mt-1 max-w-xl text-sm text-[var(--foreground)]/60">
             {canReapprove
-              ? "The image on the left is the current thumbnail. The image on the right is a generated thumbnail that is not live. Approve to make shoppers see the one on the right."
+              ? "This thumbnail is already approved. It is replacing the current listing image."
               : PHASE_COPY[phase]}
           </p>
         </div>
