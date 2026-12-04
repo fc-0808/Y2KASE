@@ -19,7 +19,6 @@ import {
 } from "@/lib/admin/product-variations";
 import {
   classifyCharacterBrand,
-  classifyVisibleCharacter,
   visionBrandIsAuthoritative,
 } from "@/lib/ai";
 import {
@@ -596,152 +595,36 @@ export async function proposeListingFromPhotos(
     product.sourceFolder,
     ...product.images.map((image) => image.sourceFilename),
   ]);
-  const diagnostics: string[] = [];
-  const seen = await classifyVisibleCharacter(
-    product.images.map((image) => image.url),
-    (msg) => diagnostics.push(msg),
-  );
-  const visionFailed = diagnostics.some((msg) => msg.includes("failed"));
-  const named = seen.character
-    ? resolveBrandAssignment(null, seen.character)
-    : null;
-  const seenBrand = seen.brand ? resolveBrandAssignment(seen.brand, null) : null;
 
-  let brandId: string | null = null;
-  let brandName: string | null = null;
-  let characterId: string | null = null;
-  let characterName: string | null = null;
-  let confidence: BrandConfidence = "none";
-
-  if (named?.ok && named.character) {
-    brandId = named.brand.id;
-    brandName = named.brand.brand;
-    characterId = named.character.id;
-    characterName = named.character.name;
-    confidence = seen.confidence === "none" ? "medium" : seen.confidence;
-  } else {
-    const brand = seenBrand?.ok
-      ? seenBrand.brand
-      : fromText.brandId && fromText.brand
-        ? { id: fromText.brandId, brand: fromText.brand }
-        : null;
-    const textNamesCharacter =
-      Boolean(fromText.characterId && fromText.character) &&
-      (!brand || fromText.brandId === brand.id);
-    if (textNamesCharacter) {
-      brandId = fromText.brandId;
-      brandName = fromText.brand;
-      characterId = fromText.characterId;
-      characterName = fromText.character;
-      confidence = fromText.confidence;
-    } else if (brand) {
-      brandId = brand.id;
-      brandName = brand.brand;
-      characterName = characterNameFromPhoto(seen.character, brand.brand);
-      confidence = seenBrand?.ok ? seen.confidence : fromText.confidence;
-    }
-  }
-
-  if (!brandId || !brandName) {
+  if (!fromText.brandId || !fromText.brand) {
     return {
-      ok: !visionFailed,
-      message: visionFailed
-        ? `Vision classifier unavailable — ${diagnostics[diagnostics.length - 1]}`
-        : "Neither the photos nor the title matched a brand in the registry — type a name or pick one.",
+      ok: true,
+      message:
+        "The product name and photo file names do not name a character. Type the name, then detect again.",
       proposal: null,
     };
   }
 
-  const label = characterName ?? brandName;
+  const label = fromText.character ?? fromText.brand;
   const drafted = await proposeListingEnrichment(productId, label, {
-    brandId,
-    brandName,
-    characterId,
-    characterName,
+    brandId: fromText.brandId,
+    brandName: fromText.brand,
+    characterId: fromText.characterId,
+    characterName: fromText.character,
   });
-  const who = characterName ? `${brandName} · ${characterName}` : brandName;
-  const onlyBrand = characterName
+  const who = fromText.character
+    ? `${fromText.brand} · ${fromText.character}`
+    : fromText.brand;
+  const onlyBrand = fromText.character
     ? ""
-    : " No specific character was visible.";
+    : " No character name was in the product name or the photo file names.";
   return {
     ...drafted,
-    confidence,
+    confidence: fromText.confidence,
     message: drafted.ok
-      ? `Photos read as ${who} (${confidence} confidence).${onlyBrand} ${drafted.message}`
+      ? `The listing reads as ${who}.${onlyBrand} ${drafted.message}`
       : drafted.message,
   };
-}
-
-/** A photo name worth filing. A colour or a species is not a character. */
-function characterNameFromPhoto(
-  raw: string | null,
-  brand: string,
-): string | null {
-  if (!raw) return null;
-  const generic = new Set([
-    "animal",
-    "animals",
-    "baby",
-    "bear",
-    "bird",
-    "black",
-    "blue",
-    "bow",
-    "boy",
-    "bunny",
-    "cartoon",
-    "case",
-    "cat",
-    "character",
-    "clear",
-    "cloud",
-    "dog",
-    "duck",
-    "floral",
-    "flower",
-    "fox",
-    "frog",
-    "fruit",
-    "girl",
-    "gold",
-    "gray",
-    "green",
-    "grey",
-    "grip",
-    "heart",
-    "kitten",
-    "lion",
-    "mouse",
-    "orange",
-    "panda",
-    "phone",
-    "pig",
-    "pink",
-    "princess",
-    "prince",
-    "puppy",
-    "purple",
-    "rabbit",
-    "red",
-    "ring",
-    "star",
-    "tiger",
-    "unicorn",
-    "white",
-    "yellow",
-  ]);
-  let name = raw
-    .replace(/\([^)]*\)/g, " ")
-    .replace(new RegExp(`^${brand.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s+`, "i"), "")
-    .replace(/\s+/g, " ")
-    .trim();
-  if (!name || name.toLowerCase() === brand.toLowerCase()) return null;
-  if (!/^[A-Za-z][A-Za-z .'-]{0,48}$/.test(name)) return null;
-  const words = name.toLowerCase().split(/\s+/);
-  if (words.every((word) => generic.has(word) || word === "the" || word === "and")) {
-    return null;
-  }
-  return presentName(name);
 }
 
 /**

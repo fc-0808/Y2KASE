@@ -494,8 +494,9 @@ function ListingActions({
     <div className="rounded-xl border border-[var(--border)] bg-[var(--muted)]/30 p-3">
       <p className="text-xs font-bold">Listing</p>
       <p className="mt-0.5 text-[11px] leading-relaxed text-[var(--foreground)]/55">
-        Rewrites the product name, description, and collections. Detect reads
-        the photos. Update listing uses the brand and character selected below.
+        Rewrites the product name, description, and collections. Detect uses the
+        product name and the photo file names. Update listing uses the brand
+        and character selected below.
       </p>
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <input
