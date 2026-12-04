@@ -37,6 +37,10 @@ import {
 } from "@/lib/catalog/ai-cleanup";
 import { findLocalFrame } from "@/lib/catalog/thumbnail-framing";
 import {
+  frameHeldProduct,
+  LIFESTYLE_FRAME_REASON,
+} from "@/lib/catalog/lifestyle-thumbnail";
+import {
   localFrameReason,
   nextAutoFailureReason,
 } from "@/lib/catalog/thumbnail-route";
@@ -55,26 +59,36 @@ const CONCURRENCY = (() => {
   return Number.isFinite(v) && v >= 1 && v <= 16 ? Math.floor(v) : 5;
 })();
 
-/** Normalize a product into a final thumbnail buffer. Cleanup uses the
- *  Cursor image model and `thumbnailBriefFor` — a magnetic ring grip in the
- *  center of the back is folded flat, not opened as a stand — then Sharp
- *  trims and centers. */
+/** Frame a thumbnail. A studio cutout is preferred. A room photo is cropped to the case. */
 async function buildThumbnail(
   imageUrls: string[],
   mode: CleanupMode = "hand",
   subject: CleanupSubject = "phone_case",
-): Promise<Buffer> {
+): Promise<{ buffer: Buffer; engine: "local" | "generative"; reason: string | null }> {
   if (!thumbnailBriefFor(subject)) {
     throw new Error("Missing thumbnail brief.");
   }
-  const cleaned = await removeHandsOnWhite(imageUrls, mode, subject).catch((err: unknown) => {
+  try {
+    const cleaned = await removeHandsOnWhite(imageUrls, mode, subject);
+    return {
+      buffer: await normalizeThumbnail(cleaned),
+      engine: "generative",
+      reason: null,
+    };
+  } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
-    if (message === CURSOR_IMAGE_ONLY_ERROR) {
-      throw new NoUsableReferencesError(SCENE_THUMBNAIL_MESSAGE);
+    if (message !== CURSOR_IMAGE_ONLY_ERROR && !(err instanceof NoUsableReferencesError)) {
+      throw err;
     }
-    throw err;
-  });
-  return normalizeThumbnail(cleaned);
+  }
+  const url = imageUrls[0];
+  if (!url) throw new NoUsableReferencesError("No photos to frame.");
+  const loaded = await loadImage(url);
+  return {
+    buffer: await frameHeldProduct(loaded.bytes),
+    engine: "local",
+    reason: LIFESTYLE_FRAME_REASON,
+  };
 }
 
 /** The straight front shot. Angle photos are how Duo cases got redrawn as tall phones.
@@ -179,7 +193,7 @@ async function storeDuoFrame(
     sourceImageId: framed.sourceId,
     score: 0.95,
     category: "clean_product",
-    reason: DUO_PROPOSAL_REASON,
+    reason: framed.reason,
   });
   return {
     productId: product.id,
@@ -187,7 +201,7 @@ async function storeDuoFrame(
     ok: true,
     status: "proposed",
     engine: "local",
-    message: DUO_PROPOSAL_REASON,
+    message: framed.reason,
     proposalUrl,
   };
 }
@@ -195,22 +209,35 @@ async function storeDuoFrame(
 /** Front studio shots first, then the rest. The first photo that trims wins. */
 async function frameDuoFromGallery(
   images: { id: number; url: string }[],
-): Promise<{ buffer: Buffer; sourceId: number }> {
+): Promise<{ buffer: Buffer; sourceId: number; reason: string }> {
   const front = images.filter((image) => image.url.includes("variant-front"));
   const studio = images.filter(
     (image) => image.url.includes("variant-") && !image.url.includes("variant-front"),
   );
   const rest = images.filter((image) => !image.url.includes("variant-"));
-  for (const image of [...front, ...studio, ...rest]) {
+  const ordered = [...front, ...studio, ...rest];
+  let fallback: { bytes: Buffer; id: number } | null = null;
+  for (const image of ordered) {
+    let loaded;
     try {
-      const loaded = await loadImage(image.url);
-      const framed = await frameDuoCase(loaded.bytes);
-      return { buffer: framed.image, sourceId: image.id };
+      loaded = await loadImage(image.url);
     } catch {
-      // A hand or a room cannot be trimmed. A later photo may still be a product shot.
+      continue;
+    }
+    if (!fallback) fallback = { bytes: loaded.bytes, id: image.id };
+    try {
+      const framed = await frameDuoCase(loaded.bytes);
+      return { buffer: framed.image, sourceId: image.id, reason: DUO_PROPOSAL_REASON };
+    } catch {
+      // A hand or a room cannot be cut out. A later photo may still be a product shot.
     }
   }
-  throw new NoUsableReferencesError(SCENE_THUMBNAIL_MESSAGE);
+  if (!fallback) throw new NoUsableReferencesError("No photo could be read.");
+  return {
+    buffer: await frameHeldProduct(fallback.bytes),
+    sourceId: fallback.id,
+    reason: LIFESTYLE_FRAME_REASON,
+  };
 }
 
 function upsertProposal(
@@ -337,20 +364,24 @@ async function processProduct(
         console.warn(
           `[thumbnails] product ${id} local framing failed (${err instanceof Error ? err.message : err}); using generative cleanup`,
         );
-        normalized = await buildThumbnail(
+        const built = await buildThumbnail(
           orderedImageUrls(product.images, best.id),
           "hand",
           subject,
         );
-        engine = "generative";
+        normalized = built.buffer;
+        engine = built.engine;
+        if (built.reason) reason = built.reason;
       }
     } else {
-      normalized = await buildThumbnail(
+      const built = await buildThumbnail(
         orderedImageUrls(product.images, best.id),
         "hand",
         subject,
       );
-      engine = "generative";
+      normalized = built.buffer;
+      engine = built.engine;
+      if (built.reason) reason = built.reason;
     }
 
     const key = `products/${sanitise(product.slug)}/thumbnail-proposal-${Date.now()}.webp`;
@@ -374,9 +405,11 @@ async function processProduct(
       status: "proposed",
       engine,
       message:
-        engine === "local"
-          ? "Framed from the clean product shot."
-          : "Thumbnail generated.",
+        reason === LIFESTYLE_FRAME_REASON
+          ? reason
+          : engine === "local"
+            ? "Framed from the clean product shot."
+            : "Thumbnail generated.",
       proposalUrl,
     };
   } catch (err) {
@@ -542,13 +575,15 @@ export async function regenerateProposalWithAiCleanup(
       const framed = await frameDuoFromGallery(product.images);
       normalized = framed.buffer;
       sourceImageId = framed.sourceId;
-      reason = DUO_PROPOSAL_REASON;
+      reason = framed.reason;
     } else {
-      normalized = await buildThumbnail(
+      const built = await buildThumbnail(
         orderedImageUrls(product.images, source.id),
         mode,
         cleanupSubjectForProductType(product.productType),
       );
+      normalized = built.buffer;
+      if (built.reason) reason = built.reason;
     }
   } catch (err) {
     return { ok: false, message: failureReason(err) };
