@@ -123,6 +123,80 @@ function edgeEnergy(data: Buffer, width: number, height: number): Float64Array {
   return energy;
 }
 
+function cornerColor(data: Buffer, width: number, height: number): [number, number, number] {
+  const points = [
+    [1, 1],
+    [width - 2, 1],
+    [1, height - 2],
+    [width - 2, height - 2],
+  ];
+  const sum = [0, 0, 0];
+  for (const [x, y] of points) {
+    const i = (y * width + x) * 3;
+    sum[0] += data[i] ?? 0;
+    sum[1] += data[i + 1] ?? 0;
+    sum[2] += data[i + 2] ?? 0;
+  }
+  return [sum[0] / 4, sum[1] / 4, sum[2] / 4];
+}
+
+/** How wide the row differs from the photo's corner color, inside the window. */
+function contentSpan(
+  data: Buffer,
+  width: number,
+  y: number,
+  x0: number,
+  x1: number,
+  background: [number, number, number],
+): number {
+  const start = Math.max(0, x0);
+  const end = Math.min(width, x1);
+  let min = end;
+  let max = start;
+  for (let x = start; x < end; x++) {
+    const i = (y * width + x) * 3;
+    const delta = Math.max(
+      Math.abs((data[i] ?? 0) - background[0]),
+      Math.abs((data[i + 1] ?? 0) - background[1]),
+      Math.abs((data[i + 2] ?? 0) - background[2]),
+    );
+    if (delta <= 18) continue;
+    if (x < min) min = x;
+    if (x > max) max = x;
+  }
+  return max > min ? max - min + 1 : 0;
+}
+
+/**
+ * A clear case has almost no edge above the black camera. The outline search
+ * stops on the lenses and the crop slices the bumper off in a straight line.
+ * Walk that edge outward until the row narrows into the real rounded corner.
+ */
+export function liftCutEdge(
+  window: SubjectWindow,
+  spanAt: (y: number, x0: number, x1: number) => number,
+  limit: number,
+  edge: "top" | "bottom",
+): SubjectWindow {
+  let { x, y, w, h } = window;
+  const maxLift = Math.round(h * 0.5);
+  let lifted = 0;
+  while (lifted < maxLift) {
+    const row = edge === "top" ? y : y + h - 1;
+    if (row < 0 || row >= limit) break;
+    const span = spanAt(row, x, x + w);
+    if (span < w * 0.16) break;
+    const step = Math.max(1, Math.round(h * 0.02));
+    const room = edge === "top" ? y : limit - (y + h);
+    const move = Math.min(step, room, maxLift - lifted);
+    if (move <= 0) break;
+    if (edge === "top") y -= move;
+    h += move;
+    lifted += move;
+  }
+  return { x, y, w, h };
+}
+
 /** Crop the case out of a lifestyle photo and center it on the white catalog card. */
 export async function frameHeldProduct(input: Buffer): Promise<Buffer> {
   const upright = await sharp(input).rotate().toBuffer();
@@ -140,10 +214,15 @@ export async function frameHeldProduct(input: Buffer): Promise<Buffer> {
     .toBuffer({ resolveWithObject: true });
   const width = sampled.info.width;
   const height = sampled.info.height;
-  const window = locateSubject(width, height, edgeEnergy(sampled.data, width, height));
+  const located = locateSubject(width, height, edgeEnergy(sampled.data, width, height));
+  const background = cornerColor(sampled.data, width, height);
+  const spanAt = (row: number, x0: number, x1: number) =>
+    contentSpan(sampled.data, width, row, x0, x1, background);
+  const liftedTop = liftCutEdge(located, spanAt, height, "top");
+  const window = liftCutEdge(liftedTop, spanAt, height, "bottom");
   const sx = srcW / width;
   const sy = srcH / height;
-  const pad = 0.03;
+  const pad = 0.06;
   const left = Math.max(0, Math.floor((window.x - window.w * pad) * sx));
   const top = Math.max(0, Math.floor((window.y - window.h * pad) * sy));
   const cropW = Math.max(1, Math.min(srcW - left, Math.ceil(window.w * (1 + pad * 2) * sx)));
