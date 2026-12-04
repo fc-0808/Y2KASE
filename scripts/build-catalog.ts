@@ -32,10 +32,11 @@ config({ path: ".env.local" });
 import fs from "node:fs";
 import path from "node:path";
 import Database from "better-sqlite3";
-import { inspectProductFolders } from "../src/lib/catalog/discover";
+import { inspectProductFolders, pickPrimaryVideo } from "../src/lib/catalog/discover";
 import { REJECTED_FOLDER, REVIEW_FOLDER } from "../src/lib/catalog/folder-sort";
 import { makeR2Client } from "../src/lib/catalog/r2";
 import {
+  attachMissingProductVideo,
   DuplicateProductError,
   ingestProductFolder,
   sha256,
@@ -252,10 +253,10 @@ async function main() {
 
     const existing = catalogDb
       .prepare(
-        "SELECT status, image_hashes FROM catalog_products WHERE folder_path = ?",
+        "SELECT status, image_hashes, neon_id FROM catalog_products WHERE folder_path = ?",
       )
       .get(folder.folderPath) as
-      | { status: string; image_hashes: string }
+      | { status: string; image_hashes: string; neon_id: number | null }
       | undefined;
 
     if (
@@ -263,6 +264,22 @@ async function main() {
       (existing.status === "pushed" || existing.status === "duplicate") &&
       existing.image_hashes === hashesJson
     ) {
+      const primaryVideo = pickPrimaryVideo(
+        folder.videoFiles,
+        path.basename(folder.absPath),
+      );
+      if (existing.neon_id && primaryVideo) {
+        const attached = await attachMissingProductVideo({
+          productId: existing.neon_id,
+          videoPath: primaryVideo,
+          r2,
+          bucket,
+          keyBase: existing.neon_id.toString(),
+        });
+        if (attached) {
+          console.log(`${label} — attached the product video as the second image`);
+        }
+      }
       console.log(`${label} — skipped (already ${existing.status})`);
       skipped++;
       return;

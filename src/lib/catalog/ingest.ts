@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import sharp from "sharp";
-import { inArray } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import type { S3Client } from "@aws-sdk/client-s3";
 import { db } from "@/lib/db";
 import {
@@ -74,7 +74,6 @@ import { mapWithConcurrency } from "@/lib/catalog/concurrency";
 import { uploadWebpToR2, uploadVideoToR2 } from "@/lib/catalog/r2";
 import {
   pickPrimaryVideo,
-  videoSlotIndex,
   type DiscoveredProductFolder,
 } from "@/lib/catalog/discover";
 import {
@@ -93,14 +92,61 @@ export function sha256(buf: Buffer): string {
   return crypto.createHash("sha256").update(buf).digest("hex");
 }
 
+/**
+ * Put a product video on a listing that was saved without one.
+ * The clip is the second thumbnail, after the hero photo.
+ * Returns false when the listing already has a video.
+ */
+export async function attachMissingProductVideo(opts: {
+  productId: number;
+  videoPath: string;
+  r2: S3Client;
+  bucket: string;
+  keyBase: string;
+}): Promise<boolean> {
+  const row = await db.query.products.findFirst({
+    where: eq(products.id, opts.productId),
+    columns: { id: true, videoUrl: true },
+    with: { images: { columns: { id: true }, limit: 1 } },
+  });
+  if (!row) throw new Error(`Product #${opts.productId} was not found.`);
+  if (row.videoUrl) return false;
+
+  const ext = path.extname(opts.videoPath).toLowerCase();
+  const key = `products/${opts.keyBase}/${catalogVideoObjectName(opts.videoPath)}`;
+  const videoUrl = await uploadVideoToR2(
+    opts.r2,
+    opts.bucket,
+    key,
+    fs.readFileSync(opts.videoPath),
+    VIDEO_CONTENT_TYPES[ext] ?? "video/mp4",
+  );
+  await db
+    .update(products)
+    .set({
+      videoUrl,
+      videoPosition: row.images.length > 0 ? 1 : 0,
+      updatedAt: new Date(),
+    })
+    .where(eq(products.id, opts.productId));
+  return true;
+}
+
 function toBase64DataUrl(buf: Buffer): string {
   return `data:image/webp;base64,${buf.toString("base64")}`;
 }
 
 const VIDEO_CONTENT_TYPES: Record<string, string> = {
   ".mp4": "video/mp4",
+  ".m4v": "video/mp4",
   ".mov": "video/quicktime",
+  ".qt": "video/quicktime",
   ".webm": "video/webm",
+  ".avi": "video/x-msvideo",
+  ".mkv": "video/x-matroska",
+  ".3gp": "video/3gpp",
+  ".mpeg": "video/mpeg",
+  ".mpg": "video/mpeg",
 };
 
 /** Thrown when `skipIfDuplicate` is set and the catalogue already has this product. */
@@ -272,18 +318,33 @@ export async function ingestProductFolder(
   );
 
   // 1. Convert images to WebP — in parallel (bounded), order preserved.
-  const webp = await mapWithConcurrency(
+  const converted = await mapWithConcurrency(
     folder.imageFiles,
     CONVERT_CONCURRENCY,
-    async (file, index) => ({
-      filename: path.parse(file).name,
-      objectName: catalogImageObjectName(file, index),
-      buffer: await sharp(file)
-        .resize({ width: WEBP_MAX_WIDTH, withoutEnlargement: true })
-        .webp({ quality: WEBP_QUALITY })
-        .toBuffer(),
-    }),
+    async (file, index) => {
+      try {
+        return {
+          filename: path.parse(file).name,
+          objectName: catalogImageObjectName(file, index),
+          buffer: await sharp(file)
+            .resize({ width: WEBP_MAX_WIDTH, withoutEnlargement: true })
+            .webp({ quality: WEBP_QUALITY })
+            .toBuffer(),
+        };
+      } catch (error) {
+        log(
+          `skipped unreadable photo ${path.basename(file)}: ${error instanceof Error ? error.message : error}`,
+        );
+        return null;
+      }
+    },
   );
+  const webp = converted.filter(
+    (item): item is NonNullable<typeof item> => item !== null,
+  );
+  if (webp.length === 0 && !pickPrimaryVideo(folder.videoFiles, path.basename(folder.absPath))) {
+    throw new Error(`No readable photos in ${folder.folderPath}`);
+  }
   log(`converted ${webp.length} image(s) to WebP`);
 
   // 2. AI copy (first 4 images) + per-image style classification (all images).
@@ -499,7 +560,10 @@ export async function ingestProductFolder(
     const body = fs.readFileSync(primaryVideo);
     const key = `products/${keyBase}/${catalogVideoObjectName(primaryVideo)}`;
     videoUrl = await uploadVideoToR2(r2, bucket, key, body, contentType);
-    videoPosition = videoSlotIndex(folder.imageFiles, primaryVideo);
+    // Shoppers look for the clip in the same place on every listing: the
+    // second thumbnail, right after the hero photo. Filename order is not
+    // the gallery slot.
+    videoPosition = webp.length > 0 ? 1 : 0;
     log(`uploaded video → ${videoUrl} (slot ${videoPosition})`);
   }
 
@@ -623,7 +687,7 @@ export async function ingestProductFolder(
     .returning({ id: products.id });
 
   const imageOfferedStyles = offeredStyles;
-  await db.insert(productImages).values(
+  if (uploaded.length > 0) await db.insert(productImages).values(
     uploaded.map((u, idx) => ({
       productId: product.id,
       url: u.url,

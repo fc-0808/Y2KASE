@@ -2,7 +2,18 @@ import fs from "node:fs";
 import path from "node:path";
 
 const IMAGE_EXTS = new Set([".jpg", ".jpeg", ".png", ".webp", ".gif"]);
-const VIDEO_EXTS = new Set([".mp4", ".mov", ".webm"]);
+const VIDEO_EXTS = new Set([
+  ".mp4",
+  ".mov",
+  ".webm",
+  ".m4v",
+  ".avi",
+  ".mkv",
+  ".3gp",
+  ".mpeg",
+  ".mpg",
+  ".qt",
+]);
 
 /**
  * Generator bookkeeping directories, never sellable products.
