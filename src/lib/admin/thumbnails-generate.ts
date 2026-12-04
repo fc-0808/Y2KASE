@@ -40,6 +40,8 @@ import {
   localFrameReason,
   nextAutoFailureReason,
 } from "@/lib/catalog/thumbnail-route";
+import { CURSOR_IMAGE_ONLY_ERROR } from "@/lib/cursor-image";
+import { NotOnPlainBackdropError } from "@/lib/catalog/product-cutout";
 import { loadImage, type LoadedImage } from "@/lib/catalog/image-source";
 import { makeR2Client, uploadWebpToR2 } from "@/lib/catalog/r2";
 import { mapWithConcurrency } from "@/lib/catalog/concurrency";
@@ -65,7 +67,13 @@ async function buildThumbnail(
   if (!thumbnailBriefFor(subject)) {
     throw new Error("Missing thumbnail brief.");
   }
-  const cleaned = await removeHandsOnWhite(imageUrls, mode, subject);
+  const cleaned = await removeHandsOnWhite(imageUrls, mode, subject).catch((err: unknown) => {
+    const message = err instanceof Error ? err.message : String(err);
+    if (message === CURSOR_IMAGE_ONLY_ERROR) {
+      throw new NoUsableReferencesError(SCENE_THUMBNAIL_MESSAGE);
+    }
+    throw err;
+  });
   return normalizeThumbnail(cleaned);
 }
 
@@ -111,9 +119,21 @@ const sanitise = (s: string) => s.replace(/[^a-zA-Z0-9/_-]/g, "_");
  * product's photos"), so it is passed through verbatim; anything else is an
  * unexpected fault and is labelled as one.
  */
+/** The sentence an operator sees when no gallery photo can be trimmed. */
+const SCENE_THUMBNAIL_MESSAGE =
+  "This photo shows the case in a room, held in a hand. A catalog thumbnail is cut from a straight photo of the case alone on a plain light background. Add that photo, then generate again.";
+
 function failureReason(err: unknown): string {
   if (err instanceof NoUsableReferencesError) return err.message;
-  return `Generation failed: ${err instanceof Error ? err.message : String(err)}`;
+  const message = err instanceof Error ? err.message : String(err);
+  if (
+    err instanceof NotOnPlainBackdropError ||
+    message === CURSOR_IMAGE_ONLY_ERROR ||
+    message.includes("not a plain light surface")
+  ) {
+    return SCENE_THUMBNAIL_MESSAGE;
+  }
+  return `Generation failed: ${message}`;
 }
 
 const UNSCORED: ThumbnailScore = {
@@ -150,16 +170,13 @@ async function storeDuoFrame(
   r2: ReturnType<typeof makeR2Client>,
   bucket: string,
 ): Promise<ProductOutcome> {
-  const front = pickDuoFront(product.images) ?? pickDuoGripPhoto(product.images);
-  if (!front) throw new Error("No front photo for this Duo case.");
-  const loaded = await loadImage(front.url);
-  const framed = await frameDuoCase(loaded.bytes);
+  const framed = await frameDuoFromGallery(product.images);
   const key = `products/${sanitise(product.slug)}/thumbnail-proposal-${Date.now()}.webp`;
-  const proposalUrl = await uploadWebpToR2(r2, bucket, key, framed.image);
+  const proposalUrl = await uploadWebpToR2(r2, bucket, key, framed.buffer);
   await upsertProposal(product.id, {
     status: "proposed",
     proposalUrl,
-    sourceImageId: front.id,
+    sourceImageId: framed.sourceId,
     score: 0.95,
     category: "clean_product",
     reason: DUO_PROPOSAL_REASON,
@@ -173,6 +190,27 @@ async function storeDuoFrame(
     message: DUO_PROPOSAL_REASON,
     proposalUrl,
   };
+}
+
+/** Front studio shots first, then the rest. The first photo that trims wins. */
+async function frameDuoFromGallery(
+  images: { id: number; url: string }[],
+): Promise<{ buffer: Buffer; sourceId: number }> {
+  const front = images.filter((image) => image.url.includes("variant-front"));
+  const studio = images.filter(
+    (image) => image.url.includes("variant-") && !image.url.includes("variant-front"),
+  );
+  const rest = images.filter((image) => !image.url.includes("variant-"));
+  for (const image of [...front, ...studio, ...rest]) {
+    try {
+      const loaded = await loadImage(image.url);
+      const framed = await frameDuoCase(loaded.bytes);
+      return { buffer: framed.image, sourceId: image.id };
+    } catch {
+      // A hand or a room cannot be trimmed. A later photo may still be a product shot.
+    }
+  }
+  throw new NoUsableReferencesError(SCENE_THUMBNAIL_MESSAGE);
 }
 
 function upsertProposal(
@@ -259,7 +297,7 @@ async function processProduct(
         filename: String(img.id),
         imageUrl: img.url,
       })),
-    );
+    ).catch(() => ({}) as Awaited<ReturnType<typeof classifyThumbnailSuitability>>);
 
     // The winning score picks the primary reference when we do have to
     // generate. It does not, by itself, authorize a the Cursor image model call.
@@ -498,10 +536,12 @@ export async function regenerateProposalWithAiCleanup(
   // would lose work. The reason is returned instead, for the toast.
   let normalized: Buffer;
   let reason = "AI hand-removal applied — review the reconstructed product.";
+  let sourceImageId = source.id;
   try {
     if (duo) {
-      const loaded = await loadImage(source.url);
-      normalized = (await frameDuoCase(loaded.bytes)).image;
+      const framed = await frameDuoFromGallery(product.images);
+      normalized = framed.buffer;
+      sourceImageId = framed.sourceId;
       reason = DUO_PROPOSAL_REASON;
     } else {
       normalized = await buildThumbnail(
@@ -521,7 +561,7 @@ export async function regenerateProposalWithAiCleanup(
   await upsertProposal(productId, {
     status: "proposed",
     proposalUrl,
-    sourceImageId: source.id,
+    sourceImageId,
     score: duo ? 0.95 : existing?.score != null ? Number(existing.score) : null,
     category: "clean_product",
     reason,
