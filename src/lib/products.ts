@@ -1244,9 +1244,11 @@ export const getProductBySlug = reactCache(async function getProductBySlug(
   // v6: a handle move must not keep serving the product at the retired URL
   // from a v5 entry that never expires. The redirect table is what answers
   // the old address after this miss.
+  // v7: a video added after the first view must show as the second slide.
+  // v6 entries were frozen without that clip.
   return cachedCatalogRead(
     computeProductBySlug,
-    ["storefront-product-by-slug-v6", slug],
+    ["storefront-product-by-slug-v7", slug],
     { tags: [productCacheTag(slug)] },
   )(slug);
 });

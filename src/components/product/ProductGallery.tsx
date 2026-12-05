@@ -196,11 +196,6 @@ export function ProductGallery({
     [slides],
   );
 
-  const posterUrl = useMemo(() => {
-    const image = slides.find((slide) => slide.kind === "image");
-    return image?.kind === "image" ? image.url : null;
-  }, [slides]);
-
   const goTo = useCallback(
     (index: number) => {
       if (slides.length === 0) return;
@@ -394,7 +389,6 @@ export function ProductGallery({
                     const video = event.currentTarget;
                     rememberRatio(current.url, video.videoWidth, video.videoHeight);
                   }}
-                  onError={() => onImageError(current.url)}
                 />
                 {/* Swipes land on this layer. The native controls stay
                     reachable in the strip along the bottom. */}
@@ -528,17 +522,13 @@ export function ProductGallery({
                 >
                   {slide.kind === "video" ? (
                     <>
-                      {posterUrl ? (
-                        <ProductMedia
-                          src={posterUrl}
-                          alt=""
-                          fit="contain"
-                          loading="lazy"
-                          sizes="80px"
-                          className="h-full w-full"
-                          onImageError={onImageError}
-                        />
-                      ) : null}
+                      <video
+                        src={slide.url}
+                        muted
+                        playsInline
+                        preload="metadata"
+                        className="h-full w-full object-contain"
+                      />
                       <span className="absolute inset-0 grid place-items-center bg-black/30">
                         <Play className="size-4 fill-white text-white sm:size-5" />
                       </span>
