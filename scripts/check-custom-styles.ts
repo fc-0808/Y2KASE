@@ -271,7 +271,8 @@ test("price presets are this device type's live tiers, unique by amount", () => 
     [
       ["Case + Grip + Charm", 43.99, []],
       ["Case + Grip", 39.99, ["Case + Charm"]],
-      ["Case Only", 34.99, ["Grip Only"]],
+      ["Case Only", 34.99, []],
+      ["Grip Only", 24.99, []],
       ["Charm Only", 12.99, []],
     ],
   );

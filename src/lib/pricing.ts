@@ -99,7 +99,8 @@ export const PRICE_TABLE: Record<string, Record<Style, number>> = {
  * iPhone Duo Style prices. USD is the price list.
  *
  * CAD, HKD and CNY reuse the iPhone master-sheet amount when that USD price
- * already exists (39.99, 34.99, 12.99). 43.99 is new: floor(usd × rate) + 0.99
+ * already exists (39.99, 34.99, 24.99, 12.99). Grip Only is the iPhone Grip
+ * Only amount in every currency. 43.99 is new: floor(usd × rate) + 0.99
  * at the flat-type rates (CAD 1.35, HKD 7.84, CNY 7.14).
  */
 export const DUO_PRICE_TABLE: Record<string, Record<Style, number>> = {
@@ -108,7 +109,7 @@ export const DUO_PRICE_TABLE: Record<string, Record<Style, number>> = {
     "Case + Grip": 39.99,
     "Case + Charm": 39.99,
     "Case Only": 34.99,
-    "Grip Only": 34.99,
+    "Grip Only": 24.99,
     "Charm Only": 12.99,
   },
   CAD: {
@@ -116,7 +117,7 @@ export const DUO_PRICE_TABLE: Record<string, Record<Style, number>> = {
     "Case + Grip": 53.99,
     "Case + Charm": 53.99,
     "Case Only": 47.49,
-    "Grip Only": 47.49,
+    "Grip Only": 33.99,
     "Charm Only": 17.99,
   },
   HKD: {
@@ -124,7 +125,7 @@ export const DUO_PRICE_TABLE: Record<string, Record<Style, number>> = {
     "Case + Grip": 313.99,
     "Case + Charm": 313.99,
     "Case Only": 274.49,
-    "Grip Only": 274.49,
+    "Grip Only": 195.99,
     "Charm Only": 101.99,
   },
   CNY: {
@@ -132,7 +133,7 @@ export const DUO_PRICE_TABLE: Record<string, Record<Style, number>> = {
     "Case + Grip": 285.99,
     "Case + Charm": 285.99,
     "Case Only": 249.99,
-    "Grip Only": 249.99,
+    "Grip Only": 178.49,
     "Charm Only": 92.99,
   },
 };
@@ -335,7 +336,7 @@ export function getStylePrice(
 /**
  * Prices an operator can assign to any offered style, in ladder order.
  * One entry per distinct amount, so two bundles that share a price list once.
- * iPhone USD is 39.99, 34.99, 24.99, 12.99. Duo USD is 43.99, 39.99, 34.99, 12.99.
+ * iPhone USD is 39.99, 34.99, 24.99, 12.99. Duo USD is 43.99, 39.99, 34.99, 24.99, 12.99.
  */
 export function stylePriceChoices(
   currency: string,
@@ -960,6 +961,11 @@ if (process.env.NODE_ENV !== "production") {
         );
       }
       previous = duo[style];
+    }
+    if (duo["Grip Only"] !== PRICE_TABLE[currency]["Grip Only"]) {
+      throw new Error(
+        `Duo Grip Only in ${currency} must match the iPhone Grip Only price`,
+      );
     }
   }
   for (const [currency, rates] of Object.entries(SHIPPING)) {
