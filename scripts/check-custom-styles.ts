@@ -269,8 +269,8 @@ test("price presets are this device type's live tiers, unique by amount", () => 
   assert.deepEqual(
     duo.map((p) => [p.label, p.price, p.also]),
     [
-      ["Case + Grip + Charm", 43.99, ["Case + Grip"]],
-      ["Case + Charm", 39.99, []],
+      ["Case + Grip + Charm", 43.99, []],
+      ["Case + Grip", 39.99, ["Case + Charm"]],
       ["Case Only", 34.99, ["Grip Only"]],
       ["Charm Only", 12.99, []],
     ],

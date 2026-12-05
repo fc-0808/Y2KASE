@@ -105,7 +105,7 @@ export const PRICE_TABLE: Record<string, Record<Style, number>> = {
 export const DUO_PRICE_TABLE: Record<string, Record<Style, number>> = {
   USD: {
     "Case + Grip + Charm": 43.99,
-    "Case + Grip": 43.99,
+    "Case + Grip": 39.99,
     "Case + Charm": 39.99,
     "Case Only": 34.99,
     "Grip Only": 34.99,
@@ -113,7 +113,7 @@ export const DUO_PRICE_TABLE: Record<string, Record<Style, number>> = {
   },
   CAD: {
     "Case + Grip + Charm": 59.99,
-    "Case + Grip": 59.99,
+    "Case + Grip": 53.99,
     "Case + Charm": 53.99,
     "Case Only": 47.49,
     "Grip Only": 47.49,
@@ -121,7 +121,7 @@ export const DUO_PRICE_TABLE: Record<string, Record<Style, number>> = {
   },
   HKD: {
     "Case + Grip + Charm": 344.99,
-    "Case + Grip": 344.99,
+    "Case + Grip": 313.99,
     "Case + Charm": 313.99,
     "Case Only": 274.49,
     "Grip Only": 274.49,
@@ -129,7 +129,7 @@ export const DUO_PRICE_TABLE: Record<string, Record<Style, number>> = {
   },
   CNY: {
     "Case + Grip + Charm": 314.99,
-    "Case + Grip": 314.99,
+    "Case + Grip": 285.99,
     "Case + Charm": 285.99,
     "Case Only": 249.99,
     "Grip Only": 249.99,

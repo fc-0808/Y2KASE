@@ -69,7 +69,7 @@ function duoPrice(style: Style): string {
   );
 }
 
-const DUO_STYLE_PRICES = `Case + Grip + Charm and Case + Grip are ${duoPrice("Case + Grip + Charm")}. Case + Charm is ${duoPrice("Case + Charm")}. Case Only and Grip Only are ${duoPrice("Case Only")}. Charm Only is ${duoPrice("Charm Only")}.`;
+const DUO_STYLE_PRICES = `Case + Grip + Charm is ${duoPrice("Case + Grip + Charm")}. Case + Grip and Case + Charm are ${duoPrice("Case + Grip")}. Case Only and Grip Only are ${duoPrice("Case Only")}. Charm Only is ${duoPrice("Charm Only")}.`;
 
 const DEVICE_SEO: Record<string, DeviceSeo> = {
   iphone: {

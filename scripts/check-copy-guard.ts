@@ -978,7 +978,7 @@ test("iPhone Duo is not a fit on a numbered iPhone case", () => {
       { [STYLE_OPTION_NAME]: "Case + Grip" },
       "USD",
     ),
-    43.99,
+    39.99,
   );
   assert.equal(
     iphoneDuoCaseType.getPriceFromOptions(
