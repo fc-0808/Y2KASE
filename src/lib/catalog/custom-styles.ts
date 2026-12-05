@@ -377,7 +377,12 @@ export function minOfferedPrice(args: {
     for (const style of offered) {
       prices.push(
         (STYLES as readonly string[]).includes(style)
-          ? effectiveStylePrice(style, args.currency, args.stylePrices)
+          ? effectiveStylePrice(
+              style,
+              args.currency,
+              args.stylePrices,
+              args.productType,
+            )
           : getProductType(args.productType).getPriceFromOptions(
               { [axis.name]: style },
               args.currency,
@@ -487,7 +492,7 @@ export function customStylePricePresets(
     for (const style of styles) {
       add(
         style,
-        effectiveStylePrice(style, currency, overrides),
+        effectiveStylePrice(style, currency, overrides, productType),
       );
     }
   } else {

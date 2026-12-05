@@ -5,22 +5,25 @@ import { ChevronDown } from "lucide-react";
 import { stylePriceChoices } from "@/lib/pricing";
 
 /**
- * Catalog price picker. USD offers 39.99, 34.99, 24.99 and 12.99.
- * A saved amount outside that ladder stays in the list so opening the
- * editor does not change it.
+ * Catalog price picker. iPhone USD offers 39.99, 34.99, 24.99 and 12.99.
+ * Duo USD offers 43.99, 39.99, 34.99 and 12.99. A saved amount outside that
+ * ladder stays in the list so opening the editor does not change it.
  */
 export function StylePriceSelect({
   style,
   currency,
   value,
   onChange,
+  productType,
 }: {
   style: string;
   currency: string;
   value: string;
   onChange: (price: string) => void;
+  /** `iphone_duo_case` reads the Duo ladder. Other types use the iPhone ladder. */
+  productType?: string;
 }) {
-  const choices = stylePriceChoices(currency);
+  const choices = stylePriceChoices(currency, productType);
   const current = value.trim();
   const options =
     current && !choices.includes(current) ? [current, ...choices] : choices;

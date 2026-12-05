@@ -9,6 +9,9 @@
  * grip styles they never ship; Case + Charm, Case Only and Charm Only cost
  * the same as the matching phone-case style in every currency.
  *
+ * iPhone Duo uses the same six style names and its own ledger
+ * ({@link DUO_PRICE_TABLE}). A phone-case price change does not move Duo.
+ *
  * If you update the spreadsheet, update PRICE_TABLE here too (or regenerate it).
  */
 
@@ -88,6 +91,48 @@ export const PRICE_TABLE: Record<string, Record<Style, number>> = {
     "Case + Charm": 249.99,
     "Case Only": 178.49,
     "Grip Only": 178.49,
+    "Charm Only": 92.99,
+  },
+};
+
+/**
+ * iPhone Duo Style prices. USD is the price list.
+ *
+ * CAD, HKD and CNY reuse the iPhone master-sheet amount when that USD price
+ * already exists (39.99, 34.99, 12.99). 43.99 is new: floor(usd × rate) + 0.99
+ * at the flat-type rates (CAD 1.35, HKD 7.84, CNY 7.14).
+ */
+export const DUO_PRICE_TABLE: Record<string, Record<Style, number>> = {
+  USD: {
+    "Case + Grip + Charm": 43.99,
+    "Case + Grip": 43.99,
+    "Case + Charm": 39.99,
+    "Case Only": 34.99,
+    "Grip Only": 34.99,
+    "Charm Only": 12.99,
+  },
+  CAD: {
+    "Case + Grip + Charm": 59.99,
+    "Case + Grip": 59.99,
+    "Case + Charm": 53.99,
+    "Case Only": 47.49,
+    "Grip Only": 47.49,
+    "Charm Only": 17.99,
+  },
+  HKD: {
+    "Case + Grip + Charm": 344.99,
+    "Case + Grip": 344.99,
+    "Case + Charm": 313.99,
+    "Case Only": 274.49,
+    "Grip Only": 274.49,
+    "Charm Only": 101.99,
+  },
+  CNY: {
+    "Case + Grip + Charm": 314.99,
+    "Case + Grip": 314.99,
+    "Case + Charm": 285.99,
+    "Case Only": 249.99,
+    "Grip Only": 249.99,
     "Charm Only": 92.99,
   },
 };
@@ -267,27 +312,39 @@ export function shippingMinimumDetail(currency = STORE_CURRENCY): string {
 /** Currency used when an unknown currency is requested. */
 const FALLBACK_CURRENCY = "USD";
 
-function tableFor(currency: string): Record<Style, number> {
-  return PRICE_TABLE[currency?.toUpperCase()] ?? PRICE_TABLE[FALLBACK_CURRENCY];
+function tableFor(currency: string, productType?: string): Record<Style, number> {
+  const book =
+    productType === "iphone_duo_case" ? DUO_PRICE_TABLE : PRICE_TABLE;
+  return book[currency?.toUpperCase()] ?? book[FALLBACK_CURRENCY];
 }
 
-/** Price for a given style + currency. Falls back to the default style. */
-export function getStylePrice(style: string | undefined, currency: string): number {
-  const table = tableFor(currency);
+/**
+ * Price for a given style + currency. Falls back to the default style.
+ * Pass `iphone_duo_case` to read {@link DUO_PRICE_TABLE}.
+ */
+export function getStylePrice(
+  style: string | undefined,
+  currency: string,
+  productType?: string,
+): number {
+  const table = tableFor(currency, productType);
   if (style && style in table) return table[style as Style];
   return table[DEFAULT_STYLE];
 }
 
 /**
  * Prices an operator can assign to any offered style, in ladder order.
- * USD is 39.99, 34.99, 24.99, 12.99 — one entry per distinct amount, so
- * Case + Grip and Case + Charm do not list 34.99 twice.
+ * One entry per distinct amount, so two bundles that share a price list once.
+ * iPhone USD is 39.99, 34.99, 24.99, 12.99. Duo USD is 43.99, 39.99, 34.99, 12.99.
  */
-export function stylePriceChoices(currency: string): string[] {
+export function stylePriceChoices(
+  currency: string,
+  productType?: string,
+): string[] {
   const seen = new Set<string>();
   const out: string[] = [];
   for (const style of STYLES) {
-    const label = getStylePrice(style, currency).toFixed(2);
+    const label = getStylePrice(style, currency, productType).toFixed(2);
     if (seen.has(label)) continue;
     seen.add(label);
     out.push(label);
@@ -316,15 +373,16 @@ export function normalizeStylePrices(raw: unknown): StylePriceOverrides {
   return out;
 }
 
-/** The amount a shopper pays: a listing override, otherwise the shared table. */
+/** The amount a shopper pays: a listing override, otherwise that type's table. */
 export function effectiveStylePrice(
   style: string,
   currency: string,
   overrides?: unknown,
+  productType?: string,
 ): number {
   const saved = normalizeStylePrices(overrides)[style as Style];
   if (saved != null) return saved;
-  return getStylePrice(style, currency);
+  return getStylePrice(style, currency, productType);
 }
 
 /**
@@ -335,6 +393,7 @@ export function stylePricesForSave(
   entered: Record<string, string | number>,
   currency: string,
   offered: readonly string[],
+  productType?: string,
 ): { ok: true; prices: StylePriceOverrides } | { ok: false; message: string } {
   const prices: StylePriceOverrides = {};
   for (const style of offered) {
@@ -345,30 +404,36 @@ export function stylePricesForSave(
       return { ok: false, message: `${style} needs a price greater than 0.` };
     }
     const rounded = Math.round(amount * 100) / 100;
-    if (Math.abs(rounded - getStylePrice(style, currency)) >= 0.005) {
+    if (Math.abs(rounded - getStylePrice(style, currency, productType)) >= 0.005) {
       prices[style as Style] = rounded;
     }
   }
   return { ok: true, prices };
 }
 
-/** Text the price inputs show: override, or the shared table to two decimals. */
+/** Text the price inputs show: override, or that type's table to two decimals. */
 export function displayedStylePrices(
   styles: readonly string[],
   currency: string,
   overrides?: unknown,
+  productType?: string,
 ): Record<string, string> {
   const saved = normalizeStylePrices(overrides);
   const out: Record<string, string> = {};
   for (const style of styles) {
-    out[style] = (saved[style as Style] ?? getStylePrice(style, currency)).toFixed(2);
+    out[style] = (
+      saved[style as Style] ?? getStylePrice(style, currency, productType)
+    ).toFixed(2);
   }
   return out;
 }
 
-/** Entry ("from") price for a product — the default style's price. */
-export function getBasePrice(currency: string): number {
-  return tableFor(currency)[DEFAULT_STYLE];
+/**
+ * Entry ("from") price — Case Only on the iPhone table, unless `productType`
+ * is `iphone_duo_case`.
+ */
+export function getBasePrice(currency: string, productType?: string): number {
+  return tableFor(currency, productType)[DEFAULT_STYLE];
 }
 
 /**
@@ -395,8 +460,9 @@ export function getAirpodsBasePrice(currency: string): number {
 }
 
 /**
- * iPhone Duo cases use the same Style table as numbered iPhone cases.
- * They are a separate product line — not another value on `IPHONE_MODELS`.
+ * iPhone and iPhone Duo share the six Style names. Duo prices are
+ * {@link DUO_PRICE_TABLE}, not {@link PRICE_TABLE}. Duo is not a value on
+ * `IPHONE_MODELS`.
  */
 export function usesIphoneStyleTable(productType: string): boolean {
   return productType === "iphone_case" || productType === "iphone_duo_case";
@@ -414,8 +480,8 @@ export function pricedAsIphoneCase(productType: string): boolean {
  * Canonical price first shown for a product.
  *
  * Types with a live Style table (iPhone, iPhone Duo, AirPods) are priced from
- * that table so listing cards stay in lock-step with the PDP. Magnetic grips
- * use the same iPhone case price. Everything else uses its stored catalog
+ * that type's table so listing cards stay in lock-step with the PDP. Magnetic
+ * grips use the iPhone case price. Everything else uses its stored catalog
  * price. Cards, PDP metadata, JSON-LD and merchant feeds all call this
  * boundary so a crawler can never see a different price from the shopper.
  */
@@ -424,8 +490,11 @@ export function getProductEntryPrice(
   storedPrice: string | number,
   currency: string,
 ): number {
+  if (productType === "iphone_duo_case") {
+    return getBasePrice(currency, productType);
+  }
   if (
-    usesIphoneStyleTable(productType) ||
+    productType === "iphone_case" ||
     productType === "airpod_case" ||
     pricedAsIphoneCase(productType)
   ) {
@@ -878,6 +947,21 @@ if (process.env.NODE_ENV !== "production") {
       }
     }
   }
+  for (const currency of Object.keys(PRICE_TABLE)) {
+    const duo = DUO_PRICE_TABLE[currency];
+    if (!duo) {
+      throw new Error(`DUO_PRICE_TABLE is missing ${currency}`);
+    }
+    let previous = Number.POSITIVE_INFINITY;
+    for (const style of STYLES) {
+      if (duo[style] > previous + 0.001) {
+        throw new Error(
+          `DUO_PRICE_TABLE ${currency} ${style} is above the fuller bundle`,
+        );
+      }
+      previous = duo[style];
+    }
+  }
   for (const [currency, rates] of Object.entries(SHIPPING)) {
     if (
       rates.minOrderCents <= 0 ||
@@ -896,6 +980,20 @@ if (process.env.NODE_ENV !== "production") {
     if (charmCents >= rates.minOrderCents || caseCents < rates.minOrderCents) {
       throw new Error(
         `Shipping minimum for ${currency} must sit between Charm Only and Case Only`,
+      );
+    }
+    const duo = DUO_PRICE_TABLE[currency];
+    if (!duo) {
+      throw new Error(`SHIPPING has ${currency} but DUO_PRICE_TABLE does not`);
+    }
+    const duoCharmCents = Math.round(duo["Charm Only"] * 100);
+    const duoCaseCents = Math.round(duo["Case Only"] * 100);
+    if (
+      duoCharmCents >= rates.minOrderCents ||
+      duoCaseCents < rates.minOrderCents
+    ) {
+      throw new Error(
+        `Duo shipping minimum for ${currency} must sit between Charm Only and Case Only`,
       );
     }
   }

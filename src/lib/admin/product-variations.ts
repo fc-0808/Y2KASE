@@ -341,6 +341,7 @@ export async function saveProductVariations(
       input.stylePrices,
       product.currency,
       canonical,
+      product.productType,
     );
     if (!parsed.ok) {
       return { ok: false, message: `#${productId}: ${parsed.message}` };

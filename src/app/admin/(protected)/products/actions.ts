@@ -1425,7 +1425,7 @@ export async function bulkUpdateProducts(
     }
 
     // Numbered iPhone cases own the model axis. iPhone Duo uses the same
-    // Style table and must not be given those models.
+    // Style names, at Duo prices, and must not be given those models.
     const isIphoneCase = product.productType === "iphone_case";
     const phoneStyles = usesIphoneStyleTable(product.productType);
     const styleWork = wantsStyles && phoneStyles;
@@ -1441,7 +1441,12 @@ export async function bulkUpdateProducts(
       });
       const offered = mergeOfferedStyleValues(targetStyles, custom);
       const parsedPrices = payload.stylePrices
-        ? stylePricesForSave(payload.stylePrices, product.currency, targetStyles)
+        ? stylePricesForSave(
+            payload.stylePrices,
+            product.currency,
+            targetStyles,
+            product.productType,
+          )
         : null;
       if (parsedPrices && !parsedPrices.ok) {
         return {

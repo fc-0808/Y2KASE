@@ -1373,6 +1373,7 @@ function IndividualWorkspace({
                         styles={active.styles}
                         prices={active.stylePrices}
                         currency={activeMeta.currency}
+                        productType={activeMeta.productType}
                         requireCaseOnly={active.customStyles.length === 0}
                         onChange={(styles) => {
                           const offered = taggingStylesFor(
@@ -1385,6 +1386,7 @@ function IndividualWorkspace({
                               styles,
                               activeMeta.currency,
                               active.stylePrices,
+                              activeMeta.productType,
                             ),
                             media: active.media.map((m) =>
                               m.kind === "image"
@@ -1636,10 +1638,13 @@ function fillStylePrices(
   styles: readonly string[],
   currency: string,
   current: Record<string, string>,
+  productType?: string,
 ): Record<string, string> {
   const next = { ...current };
   for (const style of styles) {
-    if (!next[style]) next[style] = getStylePrice(style, currency).toFixed(2);
+    if (!next[style]) {
+      next[style] = getStylePrice(style, currency, productType).toFixed(2);
+    }
   }
   return next;
 }
@@ -1652,6 +1657,7 @@ function StyleVariationPicker({
   allowGrip = true,
   currency = STORE_CURRENCY,
   requireCaseOnly = true,
+  productType,
 }: {
   styles: string[];
   prices: Record<string, string>;
@@ -1661,6 +1667,8 @@ function StyleVariationPicker({
   currency?: string;
   /** When false, Case Only may be turned off (a custom variation carries the listing). */
   requireCaseOnly?: boolean;
+  /** `iphone_duo_case` prices from the Duo ladder. */
+  productType?: string;
 }) {
   const addons = useMemo(() => addonsFromStyles(styles), [styles]);
   const manualStyles = allowGrip ? STYLES : AIRPODS_STYLES;
@@ -1726,6 +1734,7 @@ function StyleVariationPicker({
                 <StylePriceSelect
                   style={s}
                   currency={currency}
+                  productType={productType}
                   value={prices[s] ?? ""}
                   onChange={(price) => onPriceChange(s, price)}
                 />
@@ -2998,6 +3007,7 @@ function draftFromProduct(p: BulkEditProduct): Draft {
       usesIphoneStyleTable(p.productType) ? STYLES : AIRPODS_STYLES,
       p.currency,
       p.stylePrices,
+      p.productType,
     ),
     catalog: {
       magsafe: p.magsafe,

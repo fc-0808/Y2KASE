@@ -39,7 +39,6 @@ import {
   IPHONE_MODELS,
   IPHONE_GENERATIONS,
   IPHONE_FIT,
-  MODEL_OPTION_NAME,
   STYLE_OPTION_NAME,
   defaultModelFor,
   defaultModels,
@@ -972,24 +971,52 @@ test("iPhone Duo is not a fit on a numbered iPhone case", () => {
       { [STYLE_OPTION_NAME]: "Case + Grip + Charm" },
       "USD",
     ),
-    getStylePrice("Case + Grip + Charm", "USD"),
+    43.99,
+  );
+  assert.equal(
+    iphoneDuoCaseType.getPriceFromOptions(
+      { [STYLE_OPTION_NAME]: "Case + Grip" },
+      "USD",
+    ),
+    43.99,
+  );
+  assert.equal(
+    iphoneDuoCaseType.getPriceFromOptions(
+      { [STYLE_OPTION_NAME]: "Case + Charm" },
+      "USD",
+    ),
+    39.99,
   );
   assert.equal(
     iphoneDuoCaseType.getPriceFromOptions(
       { [STYLE_OPTION_NAME]: "Case Only" },
       "USD",
     ),
-    iphoneCaseType.getPriceFromOptions(
-      { [MODEL_OPTION_NAME]: "iPhone 18 Pro", [STYLE_OPTION_NAME]: "Case Only" },
-      "USD",
-    ),
+    34.99,
   );
   assert.equal(
     iphoneDuoCaseType.getPriceFromOptions(
-      { [STYLE_OPTION_NAME]: "Case Only" },
+      { [STYLE_OPTION_NAME]: "Grip Only" },
       "USD",
     ),
-    getStylePrice("Case Only", "USD"),
+    34.99,
+  );
+  assert.equal(
+    iphoneDuoCaseType.getPriceFromOptions(
+      { [STYLE_OPTION_NAME]: "Charm Only" },
+      "USD",
+    ),
+    12.99,
+  );
+  assert.equal(iphoneDuoCaseType.getBasePrice("USD"), 34.99);
+  assert.notEqual(
+    iphoneDuoCaseType.getBasePrice("USD"),
+    iphoneCaseType.getBasePrice("USD"),
+  );
+  assert.equal(getStylePrice("Case Only", "USD"), 24.99);
+  assert.equal(
+    getStylePrice("Case Only", "USD", "iphone_duo_case"),
+    34.99,
   );
 });
 

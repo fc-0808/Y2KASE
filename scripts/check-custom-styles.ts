@@ -265,6 +265,16 @@ test("price presets are this device type's live tiers, unique by amount", () => 
       ["Charm Only", 12.99, []],
     ],
   );
+  const duo = customStylePricePresets("iphone_duo_case", "USD");
+  assert.deepEqual(
+    duo.map((p) => [p.label, p.price, p.also]),
+    [
+      ["Case + Grip + Charm", 43.99, ["Case + Grip"]],
+      ["Case + Charm", 39.99, []],
+      ["Case Only", 34.99, ["Grip Only"]],
+      ["Charm Only", 12.99, []],
+    ],
+  );
   const watch = customStylePricePresets("watch_band", "USD");
   assert.equal(watch.length, 1);
   assert.equal(watch[0].price, 14.99);

@@ -183,7 +183,7 @@ export function priceForOfferedStyle(
   const axis = priceAxisFor(productTypeId);
   if (!axis) return null;
   if ((STYLES as readonly string[]).includes(style)) {
-    return effectiveStylePrice(style, currency, stylePrices);
+    return effectiveStylePrice(style, currency, stylePrices, productTypeId);
   }
   return getProductType(productTypeId).getPriceFromOptions(
     { [axis.name]: style },

@@ -210,6 +210,7 @@ export function ProductEditor({
       phoneStyles ? STYLES : AIRPODS_STYLES,
       currency,
       initialStylePrices,
+      productType,
     ),
   );
   const [models, setModels] = useState<string[]>(() =>
@@ -331,7 +332,9 @@ export function ProductEditor({
     setStylePrices((prev) => {
       const next = { ...prev };
       for (const style of nextStyles) {
-        if (!next[style]) next[style] = getStylePrice(style, currency).toFixed(2);
+        if (!next[style]) {
+          next[style] = getStylePrice(style, currency, productType).toFixed(2);
+        }
       }
       return next;
     });
@@ -857,6 +860,7 @@ export function ProductEditor({
                       <StylePriceSelect
                         style={s}
                         currency={currency}
+                        productType={productType}
                         value={stylePrices[s] ?? ""}
                         onChange={(price) =>
                           setStylePrices((prev) => ({ ...prev, [s]: price }))

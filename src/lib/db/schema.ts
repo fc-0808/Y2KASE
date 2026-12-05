@@ -366,7 +366,8 @@ export const products = pgTable(
       .default([]),
     /**
      * Per-listing prices for canonical Style bundles ("Case + Charm", …),
-     * in {@link products.currency}. Missing keys use the shared price table.
+     * in {@link products.currency}. Missing keys use that product type's
+     * price table.
      */
     stylePrices: jsonb("style_prices")
       .$type<Partial<Record<string, number>>>()

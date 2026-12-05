@@ -221,7 +221,12 @@ test("iPhone Duo is its own device and is not the iPhone case grid", () => {
   const seo = deviceSeo("iphone-duo", "iPhone Duo");
   assert.equal(seo.heading, "iPhone Duo Cases");
   assert.match(seo.intro, /does not fit/i);
-  assert.match(seo.faqs[1]!.answer, /same as an iPhone case/i);
+  assert.match(seo.faqs[1]!.answer, /\$43\.99/);
+  assert.match(seo.faqs[1]!.answer, /\$39\.99/);
+  assert.match(seo.faqs[1]!.answer, /\$34\.99/);
+  assert.match(seo.faqs[1]!.answer, /\$12\.99/);
+  assert.equal(/same as an iPhone case/i.test(seo.faqs[1]!.answer), false);
+  assert.equal(getProductEntryPrice("iphone_duo_case", "1.00", "USD"), 34.99);
   assert.equal(productTypeOffersMagSafe("iphone_duo_case"), true);
 });
 
