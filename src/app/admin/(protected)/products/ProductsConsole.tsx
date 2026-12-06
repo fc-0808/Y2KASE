@@ -331,13 +331,14 @@ export function ProductsConsole({
     [featureFilter, collectionOptions],
   );
 
-  // Shared scope for the taxonomy facets. Device, brand, and feature membership
-  // are applied separately below, so each facet can show the result count a
-  // user would get without its own current selection masking alternatives.
-  const commonFiltered = useMemo(() => {
+  // Search and the health toggles. Device, brand, and feature are applied
+  // separately below, so each facet can show the result count a user would get
+  // without its own current selection masking alternatives. Status is applied
+  // in `commonFiltered`, so a status tab still narrows those facets. The pills
+  // beside search count the wider set and break it down by status.
+  const listingMatched = useMemo(() => {
     const q = query.trim().toLowerCase();
     return catalog.filter((p) => {
-      if (statusFilter !== "all" && p.status !== statusFilter) return false;
       if (titleIssuesOnly && !titleHealth[p.id]) return false;
       if (multiProductOnly && !p.containsMultipleProducts) return false;
       if (brandIssuesOnly) {
@@ -353,7 +354,6 @@ export function ProductsConsole({
     });
   }, [
     catalog,
-    statusFilter,
     titleIssuesOnly,
     titleHealth,
     multiProductOnly,
@@ -361,6 +361,11 @@ export function ProductsConsole({
     classification,
     query,
   ]);
+
+  const commonFiltered = useMemo(() => {
+    if (statusFilter === "all") return listingMatched;
+    return listingMatched.filter((p) => p.status === statusFilter);
+  }, [listingMatched, statusFilter]);
 
   const deviceScoped = useMemo(() => {
     if (activeDeviceTypes.size === 0) return commonFiltered;
@@ -491,6 +496,43 @@ export function ProductsConsole({
         : compareProductsByUpload(a, b, uploadSort),
     );
   }, [scoped, uploadWindow, uploadSort]);
+
+  // All / Drafts / Live / Archived follow the list: device, brand, feature,
+  // search, and the upload day. The status tab itself is left out so the four
+  // numbers stay a breakdown of that view.
+  const statusCounts = useMemo(() => {
+    const byDevice =
+      activeDeviceTypes.size === 0
+        ? listingMatched
+        : listingMatched.filter((p) => activeDeviceTypes.has(p.productType));
+    const byMembership = byDevice.filter((p) => {
+      if (keptVisible.has(p.id)) return true;
+      return (
+        inCollection(p.collectionIds, collectionMatchIds) &&
+        inCollection(p.collectionIds, featureMatchIds)
+      );
+    });
+    const inWindow =
+      uploadWindow.kind === "all"
+        ? byMembership
+        : byMembership.filter((p) =>
+            matchesUploadWindow(p.createdAt, uploadWindow),
+          );
+    const c = { all: inWindow.length, draft: 0, active: 0, archived: 0 };
+    for (const p of inWindow) {
+      if (p.status === "draft") c.draft += 1;
+      else if (p.status === "active") c.active += 1;
+      else if (p.status === "archived") c.archived += 1;
+    }
+    return c;
+  }, [
+    listingMatched,
+    activeDeviceTypes,
+    keptVisible,
+    collectionMatchIds,
+    featureMatchIds,
+    uploadWindow,
+  ]);
 
   const filteredIds = useMemo(() => filtered.map((p) => p.id), [filtered]);
   const allFilteredSelected =
@@ -1061,7 +1103,7 @@ export function ProductsConsole({
               >
                 {tab.label}
                 <span className="ml-1.5 tabular-nums opacity-55">
-                  {tab.id === "all" ? counts.all : counts[tab.id]}
+                  {tab.id === "all" ? statusCounts.all : statusCounts[tab.id]}
                 </span>
               </button>
             ))}
