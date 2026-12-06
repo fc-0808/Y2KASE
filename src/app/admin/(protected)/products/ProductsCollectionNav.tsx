@@ -101,7 +101,7 @@ export function CollectionNavBar({
 
       <FilterRow label="Brands" ariaLabel="Filter products by brand">
         <FilterButton
-          label="All"
+          label="All brands"
           count={total}
           active={active === "all"}
           onClick={() => onSelect("all")}
@@ -158,7 +158,7 @@ export function CollectionNavBar({
         <div className="border-t border-border pt-3.5">
           <FilterRow label="Features" ariaLabel="Filter products by feature">
             <FilterButton
-              label="All"
+              label="All features"
               count={featureTotal}
               active={featureActive === "all"}
               onClick={() => onSelectFeature("all")}

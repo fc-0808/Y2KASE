@@ -86,7 +86,9 @@ assert.match(buttonNamed(all, "Magnetic Ring Holder"), />14</);
 assert.match(buttonNamed(all, "MagSafe"), />108</);
 assert.match(buttonNamed(all, "Sanrio"), />12</);
 assert.doesNotMatch(all, /Kawaii/);
-const allButtons = buttons(all).filter((button) => button.includes(">All<"));
+const allButtons = buttons(all).filter(
+  (button) => button.includes(">All brands<") || button.includes(">All features<"),
+);
 assert.equal(allButtons.length, 2);
 assert.ok(allButtons.every((button) => button.includes('aria-pressed="true"')));
 

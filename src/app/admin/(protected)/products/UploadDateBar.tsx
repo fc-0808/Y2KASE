@@ -6,7 +6,7 @@ import type { UploadBatch, UploadSort, UploadWindow } from "@/lib/admin/upload-d
 const VISIBLE_DAYS = 12;
 
 const PRESETS: { id: "all" | "today" | "7d" | "30d"; label: string }[] = [
-  { id: "all", label: "All dates" },
+  { id: "all", label: "Any date" },
   { id: "today", label: "Today" },
   { id: "7d", label: "Last 7 days" },
   { id: "30d", label: "Last 30 days" },
@@ -20,7 +20,6 @@ export function UploadDateBar({
   monthCount,
   window,
   sort,
-  summary,
   onWindow,
   onSort,
 }: {
@@ -31,7 +30,6 @@ export function UploadDateBar({
   monthCount: number;
   window: UploadWindow;
   sort: UploadSort;
-  summary: string | null;
   onWindow: (window: UploadWindow) => void;
   onSort: (sort: UploadSort) => void;
 }) {
@@ -137,12 +135,6 @@ export function UploadDateBar({
             )}
           </div>
         </div>
-      )}
-
-      {summary && (
-        <p className="text-xs font-medium text-foreground/55 sm:pl-[6.4rem]">
-          {summary}
-        </p>
       )}
     </div>
   );

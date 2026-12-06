@@ -48,7 +48,7 @@ export function DeviceNavBar({
       </span>
       <div className="flex min-w-0 flex-wrap gap-2">
         <DevicePill
-          label="All products"
+          label="All devices"
           count={total}
           active={active === "all"}
           onClick={() => onSelect("all")}

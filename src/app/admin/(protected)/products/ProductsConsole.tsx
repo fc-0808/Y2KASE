@@ -33,7 +33,7 @@ import {
 import { IPHONE_GENERATIONS, summarizeModels } from "@/lib/pricing";
 import type { AdminProductOverview } from "@/lib/products";
 import type { AdminCollectionOption } from "@/lib/collections";
-import { deviceOfProductType, deviceProductTypes } from "@/lib/catalog/devices";
+import { deviceProductTypes } from "@/lib/catalog/devices";
 import { formatPrice } from "@/lib/utils";
 import {
   compatibilityChipLabel,
@@ -70,24 +70,18 @@ import {
   type BulkUpdatePayload,
 } from "./actions";
 import { BulkEditor } from "./BulkEditor";
-import {
-  DeviceNavBar,
-  type DeviceSelection,
-  type DeviceCounts,
-} from "./ProductsDeviceNav";
+import { DeviceNavBar, type DeviceSelection } from "./ProductsDeviceNav";
 import {
   CollectionNavBar,
   type CollectionSelection,
 } from "./ProductsCollectionNav";
 import { UploadDateBar, UploadSortButton } from "./UploadDateBar";
+import { buildCatalogFacets, expandCollectionIds } from "@/lib/admin/catalog-facets";
 import {
   compareProductsByFeature,
   compareProductsByUpload,
-  countInWindow,
-  matchesUploadWindow,
   parseUploadSort,
   parseUploadWindow,
-  uploadBatches,
   uploadWindowParam,
   uploadWindowSummary,
   formatUploadDay,
@@ -99,7 +93,7 @@ import {
 type StatusFilter = "all" | "draft" | "active" | "archived";
 
 const STATUS_TABS: { id: StatusFilter; label: string }[] = [
-  { id: "all", label: "All" },
+  { id: "all", label: "All statuses" },
   { id: "draft", label: "Drafts" },
   { id: "active", label: "Live" },
   { id: "archived", label: "Archived" },
@@ -123,37 +117,6 @@ function writeCatalogQuery(patch: {
   }
   const qs = params.toString();
   return qs ? `/admin/products?${qs}` : "/admin/products";
-}
-
-/** A collection plus every descendant, so a brand also matches its characters. */
-function expandCollectionIds(
-  rootId: number,
-  options: AdminCollectionOption[],
-): Set<number> {
-  const childrenOf = new Map<number, number[]>();
-  for (const option of options) {
-    if (option.parentId == null) continue;
-    const children = childrenOf.get(option.parentId) ?? [];
-    children.push(option.id);
-    childrenOf.set(option.parentId, children);
-  }
-  const ids = new Set<number>();
-  const stack = [rootId];
-  while (stack.length) {
-    const id = stack.pop()!;
-    if (ids.has(id)) continue;
-    ids.add(id);
-    for (const child of childrenOf.get(id) ?? []) stack.push(child);
-  }
-  return ids;
-}
-
-function inCollection(
-  collectionIds: readonly number[],
-  match: Set<number> | null,
-): boolean {
-  if (!match) return true;
-  return collectionIds.some((id) => match.has(id));
 }
 
 export function ProductsConsole({
@@ -331,12 +294,9 @@ export function ProductsConsole({
     [featureFilter, collectionOptions],
   );
 
-  // Search and the health toggles. Device, brand, and feature are applied
-  // separately below, so each facet can show the result count a user would get
-  // without its own current selection masking alternatives. Status is applied
-  // in `commonFiltered`, so a status tab still narrows those facets. The pills
-  // beside search count the wider set and break it down by status.
-  const listingMatched = useMemo(() => {
+  // Search and the health toggles sit outside the facets. Every pill below
+  // counts this set with the other facets applied and its own selection left out.
+  const pinned = useMemo(() => {
     const q = query.trim().toLowerCase();
     return catalog.filter((p) => {
       if (titleIssuesOnly && !titleHealth[p.id]) return false;
@@ -362,52 +322,29 @@ export function ProductsConsole({
     query,
   ]);
 
-  const commonFiltered = useMemo(() => {
-    if (statusFilter === "all") return listingMatched;
-    return listingMatched.filter((p) => p.status === statusFilter);
-  }, [listingMatched, statusFilter]);
-
-  const deviceScoped = useMemo(() => {
-    if (activeDeviceTypes.size === 0) return commonFiltered;
-    return commonFiltered.filter((p) => activeDeviceTypes.has(p.productType));
-  }, [activeDeviceTypes, commonFiltered]);
-
-  // Brand counts respect the feature, so Sanrio's number is Sanrio ring holders
-  // while that feature is on.
-  const baseForCollections = useMemo(() => {
-    if (!featureMatchIds) return deviceScoped;
-    return deviceScoped.filter((p) =>
-      inCollection(p.collectionIds, featureMatchIds),
-    );
-  }, [deviceScoped, featureMatchIds]);
-
-  // Device counts respect brand and feature.
-  const baseForDevices = useMemo(() => {
-    return commonFiltered.filter(
-      (p) =>
-        inCollection(p.collectionIds, collectionMatchIds) &&
-        inCollection(p.collectionIds, featureMatchIds),
-    );
-  }, [commonFiltered, collectionMatchIds, featureMatchIds]);
-
-  // Feature counts ignore the feature selection and respect brand and device.
-  const baseForFeatures = useMemo(() => {
-    if (!collectionMatchIds) return deviceScoped;
-    return deviceScoped.filter((p) =>
-      inCollection(p.collectionIds, collectionMatchIds),
-    );
-  }, [deviceScoped, collectionMatchIds]);
-
-  const deviceCounts = useMemo<DeviceCounts>(() => {
-    const scopedCounts: DeviceCounts = {};
-    for (const p of baseForDevices) {
-      const device = deviceOfProductType(p.productType);
-      if (device) {
-        scopedCounts[device.id] = (scopedCounts[device.id] ?? 0) + 1;
-      }
-    }
-    return scopedCounts;
-  }, [baseForDevices]);
+  const facets = useMemo(
+    () =>
+      buildCatalogFacets({
+        products: pinned,
+        options: collectionOptions,
+        status: statusFilter,
+        deviceTypes: activeDeviceTypes,
+        collectionIds: collectionMatchIds,
+        featureIds: featureMatchIds,
+        uploadWindow,
+        keptVisible,
+      }),
+    [
+      pinned,
+      collectionOptions,
+      statusFilter,
+      activeDeviceTypes,
+      collectionMatchIds,
+      featureMatchIds,
+      uploadWindow,
+      keptVisible,
+    ],
+  );
 
   // Products whose identity is actively wrong — a contradicted brand, a
   // supplier name in the IP field, or a leftover brand collection.
@@ -434,105 +371,13 @@ export function ProductsConsole({
     [products],
   );
 
-  // Brand/character counts scoped to the current view, hierarchy-aware (a brand
-  // tallies products in it or any of its characters). Each count therefore
-  // equals the table size you'd get by selecting that pill.
-  const collectionCounts = useMemo<Map<number, number>>(() => {
-    const counts = new Map<number, number>();
-    for (const option of collectionOptions) {
-      const set = expandCollectionIds(option.id, collectionOptions);
-      let n = 0;
-      for (const product of baseForCollections) {
-        if (inCollection(product.collectionIds, set)) n += 1;
-      }
-      counts.set(option.id, n);
-    }
-    return counts;
-  }, [collectionOptions, baseForCollections]);
-
-  const featureCounts = useMemo<Map<number, number>>(() => {
-    const counts = new Map<number, number>();
-    for (const option of collectionOptions) {
-      if (option.kind !== "feature" || option.parentId != null) continue;
-      const set = expandCollectionIds(option.id, collectionOptions);
-      let n = 0;
-      for (const product of baseForFeatures) {
-        if (inCollection(product.collectionIds, set)) n += 1;
-      }
-      counts.set(option.id, n);
-    }
-    return counts;
-  }, [collectionOptions, baseForFeatures]);
-
-  const scoped = useMemo(() => {
-    return deviceScoped.filter((p) => {
-      if (keptVisible.has(p.id)) return true;
-      return (
-        inCollection(p.collectionIds, collectionMatchIds) &&
-        inCollection(p.collectionIds, featureMatchIds)
-      );
-    });
-  }, [deviceScoped, collectionMatchIds, featureMatchIds, keptVisible]);
-
-  const uploadDayBatches = useMemo(
-    () => uploadBatches(scoped),
-    [scoped],
-  );
-  const uploadSummary = useMemo(() => {
-    if (uploadWindow.kind === "all") return null;
-    const count = countInWindow(scoped, uploadWindow);
-    const phrase = uploadWindowSummary(uploadWindow);
-    return `${count} ${count === 1 ? "listing" : "listings"} ${phrase}`;
-  }, [scoped, uploadWindow]);
-
   const filtered = useMemo(() => {
-    const matched =
-      uploadWindow.kind === "all"
-        ? scoped
-        : scoped.filter((p) => matchesUploadWindow(p.createdAt, uploadWindow));
-    return [...matched].sort((a, b) =>
+    return [...facets.rows].sort((a, b) =>
       uploadSort === "features"
         ? compareProductsByFeature(a, b)
         : compareProductsByUpload(a, b, uploadSort),
     );
-  }, [scoped, uploadWindow, uploadSort]);
-
-  // All / Drafts / Live / Archived follow the list: device, brand, feature,
-  // search, and the upload day. The status tab itself is left out so the four
-  // numbers stay a breakdown of that view.
-  const statusCounts = useMemo(() => {
-    const byDevice =
-      activeDeviceTypes.size === 0
-        ? listingMatched
-        : listingMatched.filter((p) => activeDeviceTypes.has(p.productType));
-    const byMembership = byDevice.filter((p) => {
-      if (keptVisible.has(p.id)) return true;
-      return (
-        inCollection(p.collectionIds, collectionMatchIds) &&
-        inCollection(p.collectionIds, featureMatchIds)
-      );
-    });
-    const inWindow =
-      uploadWindow.kind === "all"
-        ? byMembership
-        : byMembership.filter((p) =>
-            matchesUploadWindow(p.createdAt, uploadWindow),
-          );
-    const c = { all: inWindow.length, draft: 0, active: 0, archived: 0 };
-    for (const p of inWindow) {
-      if (p.status === "draft") c.draft += 1;
-      else if (p.status === "active") c.active += 1;
-      else if (p.status === "archived") c.archived += 1;
-    }
-    return c;
-  }, [
-    listingMatched,
-    activeDeviceTypes,
-    keptVisible,
-    collectionMatchIds,
-    featureMatchIds,
-    uploadWindow,
-  ]);
+  }, [facets.rows, uploadSort]);
 
   const filteredIds = useMemo(() => filtered.map((p) => p.id), [filtered]);
   const allFilteredSelected =
@@ -808,7 +653,7 @@ export function ProductsConsole({
   // (or a single-device catalog) the type is implied by the active nav pill, so
   // the badge is noise. Keeps rows clean as the catalog grows past iPhone cases.
   const showTypeBadge =
-    deviceFilter === "all" && Object.keys(deviceCounts).length > 1;
+    deviceFilter === "all" && Object.keys(facets.devices.counts).length > 1;
   const hasActiveFilters =
     query.trim().length > 0 ||
     statusFilter !== "all" ||
@@ -819,6 +664,10 @@ export function ProductsConsole({
     brandIssuesOnly ||
     multiProductOnly ||
     uploadWindow.kind !== "all";
+  const uploadPhrase = uploadWindowSummary(uploadWindow);
+  const resultLabel = `${filtered.length} ${filtered.length === 1 ? "product" : "products"}${
+    uploadPhrase ? ` ${uploadPhrase}` : ""
+  }`;
 
   function resetFilters() {
     setQuery("");
@@ -857,6 +706,9 @@ export function ProductsConsole({
             </p>
           </div>
           <p className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border border-border bg-card px-3.5 py-2 text-xs text-foreground/55">
+            <span className="font-bold uppercase tracking-[0.12em] text-foreground/45">
+              Catalog
+            </span>
             <span>
               <strong className="font-bold tabular-nums text-foreground">
                 {counts.all}
@@ -1028,33 +880,32 @@ export function ProductsConsole({
         className="mb-5 divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card shadow-sm"
       >
         <DeviceNavBar
-          counts={deviceCounts}
-          total={baseForDevices.length}
+          counts={facets.devices.counts}
+          total={facets.devices.total}
           active={deviceFilter}
           onSelect={setDeviceFilter}
         />
         {collectionOptions.length > 0 && (
           <CollectionNavBar
             options={collectionOptions}
-            counts={collectionCounts}
-            total={baseForCollections.length}
+            counts={facets.brands.counts}
+            total={facets.brands.total}
             active={collectionFilter}
             onSelect={selectCollection}
-            featureCounts={featureCounts}
-            featureTotal={baseForFeatures.length}
+            featureCounts={facets.features.counts}
+            featureTotal={facets.features.total}
             featureActive={featureFilter}
             onSelectFeature={selectFeature}
           />
         )}
         <UploadDateBar
-          batches={uploadDayBatches}
-          total={scoped.length}
-          todayCount={countInWindow(scoped, { kind: "today" })}
-          weekCount={countInWindow(scoped, { kind: "7d" })}
-          monthCount={countInWindow(scoped, { kind: "30d" })}
+          batches={facets.uploads.batches}
+          total={facets.uploads.total}
+          todayCount={facets.uploads.today}
+          weekCount={facets.uploads.week}
+          monthCount={facets.uploads.month}
           window={uploadWindow}
           sort={uploadSort}
-          summary={uploadSummary}
           onWindow={setUploadWindow}
           onSort={setUploadSort}
         />
@@ -1084,6 +935,11 @@ export function ProductsConsole({
           )}
         </div>
         <div className="flex flex-wrap items-center gap-2 lg:ml-auto">
+          {hasActiveFilters && (
+            <p className="text-sm font-semibold text-foreground/70" aria-live="polite">
+              Showing <span className="tabular-nums text-foreground">{resultLabel}</span>
+            </p>
+          )}
           <div
             role="group"
             aria-label="Filter products by status"
@@ -1103,7 +959,7 @@ export function ProductsConsole({
               >
                 {tab.label}
                 <span className="ml-1.5 tabular-nums opacity-55">
-                  {tab.id === "all" ? statusCounts.all : statusCounts[tab.id]}
+                  {tab.id === "all" ? facets.status.all : facets.status[tab.id]}
                 </span>
               </button>
             ))}
