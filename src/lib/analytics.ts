@@ -16,7 +16,10 @@ import {
   ANALYTICS_EXCLUDED_IPV4_CIDRS,
   isBotUserAgent,
 } from "@/lib/analytics/bot-defense";
-import { reviewVisitor } from "@/lib/analytics/visitor-review";
+import {
+  PINNED_CATALOG_CHROME_BUILD,
+  reviewVisitor,
+} from "@/lib/analytics/visitor-review";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Internal-traffic exclusion
@@ -42,6 +45,25 @@ export const DASHBOARD_EXCLUDED_VISITOR_IDS = [
   "3cf803ab-33ed-4efa-b89e-d79e925af48e",
 ] as const;
 const EXCLUDED_CIDR_LIST = ANALYTICS_EXCLUDED_IPV4_CIDRS.join(",");
+
+/**
+ * A stored row that is a script, not a shopper.
+ * The 148–150 presets and the pinned 154 build are catalog crawls.
+ * Headless Chrome and the copied Mac OS X platform hints are the same class.
+ */
+const scriptedVisit = sql`(
+  (
+    ${pageViews.userAgent} ~ 'Chrome/14[89]\\.0\\.0\\.0|Chrome/150\\.0\\.0\\.0'
+    AND ${pageViews.userAgent} !~ 'Mobile|Edg/|OPR/|Ecosia'
+    AND coalesce(${pageViews.device}, 'desktop') = 'desktop'
+  )
+  OR coalesce(${pageViews.userAgent}, '') ILIKE '%HeadlessChrome%'
+  OR coalesce(${pageViews.secChUa}, '') ILIKE '%HeadlessChrome%'
+  OR coalesce(${pageViews.secChUaFullVersionList}, '') ILIKE '%HeadlessChrome%'
+  OR coalesce(${pageViews.secChUaFullVersionList}, '') ILIKE ${`%${PINNED_CATALOG_CHROME_BUILD}%`}
+  OR coalesce(${pageViews.secChUaPlatform}, '') ILIKE '%Mac OS X%'
+  OR replace(coalesce(${pageViews.secChUaPlatformVersion}, ''), '"', '') = '10_15_7'
+)`;
 
 /** SQL predicate: keep rows that are not internal owner/supplier traffic. */
 const humanTraffic = and(
@@ -69,6 +91,7 @@ const humanTraffic = and(
       AND ${pageViews.ip}::inet <<= ANY (string_to_array(${EXCLUDED_CIDR_LIST}, ',')::inet[])
     )`,
   ),
+  sql`NOT ${scriptedVisit}`,
 );
 
 /** Combine the human-traffic filter with an optional extra condition. */
@@ -213,8 +236,6 @@ export type DailyTrafficReading = {
   /** Hong Kong calendar day, YYYY-MM-DD. */
   day: string;
   visitors: number;
-  catalogCrawler: number;
-  everyoneElse: number;
 };
 
 export type CountRow = { label: string; value: number };
@@ -372,25 +393,9 @@ export async function getDeviceBreakdown(): Promise<CountRow[]> {
   return rows.map((r) => ({ label: r.label ?? "Unknown", value: r.value }));
 }
 
-const catalogCrawlerRow = sql`(
-  (
-    ${pageViews.userAgent} ~ 'Chrome/14[89]\\.0\\.0\\.0|Chrome/150\\.0\\.0\\.0'
-    AND ${pageViews.userAgent} !~ 'Mobile|Edg/|OPR/|Ecosia'
-    AND coalesce(${pageViews.device}, 'desktop') = 'desktop'
-  )
-  OR coalesce(${pageViews.userAgent}, '') ILIKE '%HeadlessChrome%'
-  OR coalesce(${pageViews.secChUa}, '') ILIKE '%HeadlessChrome%'
-  OR coalesce(${pageViews.secChUaFullVersionList}, '') ILIKE '%HeadlessChrome%'
-  OR coalesce(${pageViews.secChUaPlatform}, '') ILIKE '%Mac OS X%'
-  OR replace(coalesce(${pageViews.secChUaPlatformVersion}, ''), '"', '') = '10_15_7'
-)`;
-
 const hkDay = sql`(${pageViews.createdAt} at time zone 'Asia/Hong_Kong')::date`;
 
-/**
- * Hong Kong daily totals, newest first. Splits the catalog crawler
- * (desktop Chrome 148–150) from everyone else so a quiet day is readable.
- */
+/** Hong Kong daily shopper totals, newest first. Scripted visits are already removed. */
 export async function getDailyTrafficReading(
   days = 10,
 ): Promise<DailyTrafficReading[]> {
@@ -401,21 +406,12 @@ export async function getDailyTrafficReading(
     .select({
       day: sql<string>`to_char(${hkDay}, 'YYYY-MM-DD')`,
       visitors: countDistinct(pageViews.visitorId),
-      catalogCrawler: sql<number>`count(distinct ${pageViews.visitorId}) filter (where ${catalogCrawlerRow})`,
     })
     .from(pageViews)
     .where(withHumanGeo(gte(pageViews.createdAt, since)))
     .groupBy(hkDay);
 
-  const byDay = new Map(
-    rows.map((row) => [
-      row.day,
-      {
-        visitors: Number(row.visitors),
-        catalogCrawler: Number(row.catalogCrawler),
-      },
-    ]),
-  );
+  const byDay = new Map(rows.map((row) => [row.day, Number(row.visitors)]));
   const out: DailyTrafficReading[] = [];
   for (let i = 0; i < days; i++) {
     const key = new Intl.DateTimeFormat("en-CA", {
@@ -424,15 +420,7 @@ export async function getDailyTrafficReading(
       month: "2-digit",
       day: "2-digit",
     }).format(new Date(today.getTime() - i * 24 * 60 * 60 * 1000));
-    const hit = byDay.get(key);
-    const visitors = hit?.visitors ?? 0;
-    const catalogCrawler = hit?.catalogCrawler ?? 0;
-    out.push({
-      day: key,
-      visitors,
-      catalogCrawler,
-      everyoneElse: Math.max(0, visitors - catalogCrawler),
-    });
+    out.push({ day: key, visitors: byDay.get(key) ?? 0 });
   }
   return out;
 }

@@ -33,6 +33,13 @@ export type VisitorVerdict = {
 const CATALOG_CRAWLER_VERSION = /Chrome\/14[89]\.0\.0\.0|Chrome\/150\.0\.0\.0/;
 const CATALOG_CRAWLER_EXCEPTION = /Mobile|Edg\/|OPR\/|Ecosia/i;
 
+/**
+ * Desktop Chrome build pinned by the December 2026 catalog crawl.
+ * Every stored visit is one page, from a new city, on this exact build.
+ * Current shoppers are on a later Chrome, so the build is not a population.
+ */
+export const PINNED_CATALOG_CHROME_BUILD = "154.0.8037.97";
+
 export function reviewVisitor(visit: VisitorReviewRow): VisitorVerdict {
   const reasons: string[] = [];
   const hints = `${visit.secChUa ?? ""} ${visit.secChUaFullVersionList ?? ""} ${visit.userAgent ?? ""}`;
@@ -47,6 +54,9 @@ export function reviewVisitor(visit: VisitorReviewRow): VisitorVerdict {
   }
   if (isOldDesktopChromePreset(visit)) {
     reasons.push("Desktop Chrome 148–150 preset");
+  }
+  if ((visit.secChUaFullVersionList ?? "").includes(PINNED_CATALOG_CHROME_BUILD)) {
+    reasons.push(`Pinned catalog Chrome ${PINNED_CATALOG_CHROME_BUILD}`);
   }
   const versionGap = chromeVersionGap(visit);
   if (versionGap) reasons.push(versionGap);

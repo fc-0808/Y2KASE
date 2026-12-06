@@ -280,6 +280,36 @@ const macShopper = {
   referrer: "https://www.google.com/",
 };
 assert.equal(reviewVisitors([macShopper])[0]?.crawler, false);
+const pinnedCatalogChrome = {
+  id: 9,
+  visitorId: "pinned-catalog",
+  userAgent:
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
+    "(KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
+  device: "desktop",
+  secChUaFullVersionList:
+    '"Chromium";v="154.0.8037.97", "Google Chrome";v="154.0.8037.97", "Not A(Brand";v="99.0.0.0"',
+  secChUaPlatform: '"Windows"',
+  country: "EC",
+  referrer: null,
+};
+assert.equal(reviewVisitors([pinnedCatalogChrome])[0]?.crawler, true);
+assert.match(
+  reviewVisitors([pinnedCatalogChrome])[0]?.reasons.join(" ") ?? "",
+  /154\.0\.8037\.97/,
+);
+const currentDesktopChrome = {
+  ...pinnedCatalogChrome,
+  id: 10,
+  visitorId: "current-chrome",
+  userAgent:
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
+    "(KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+  secChUaFullVersionList:
+    '"Chromium";v="158.0.7204.101", "Google Chrome";v="158.0.7204.101"',
+  referrer: "https://www.google.com/",
+};
+assert.equal(reviewVisitors([currentDesktopChrome])[0]?.crawler, false);
 const headless = [
   ["PS", 1],
   ["CL", 2],
@@ -336,6 +366,13 @@ assert.notEqual(
 );
 
 // ── Integration ordering ─────────────────────────────────────────────────────
+
+const reporting = readFileSync("src/lib/analytics.ts", "utf8");
+assert.match(
+  reporting,
+  /PINNED_CATALOG_CHROME_BUILD/,
+  "dashboard reporting must exclude the pinned catalog Chrome build",
+);
 
 const route = readFileSync("src/app/api/track/route.ts", "utf8");
 assert.ok(

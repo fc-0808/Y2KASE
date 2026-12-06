@@ -109,6 +109,7 @@ export default async function AdminVisitorsPage({
         : [],
     ),
   );
+  const visitCards = reviewCards(recent, orderBySession);
   const todayReading = reading[0];
 
   const kpis = [
@@ -134,8 +135,7 @@ export default async function AdminVisitorsPage({
       <div className="mb-6">
         <h1 className="text-2xl font-black sm:text-3xl">Visitors</h1>
         <p className="mt-1 max-w-prose text-sm text-[var(--foreground)]/60 text-pretty">
-          Traffic, geography, and devices. The daily reading separates the
-          catalog crawler from everyone else.
+          Shoppers only. Counts, charts, and the visit list use the same rule.
         </p>
       </div>
 
@@ -165,47 +165,31 @@ export default async function AdminVisitorsPage({
           </p>
         </div>
         <p className="mt-1 max-w-prose text-sm text-[var(--foreground)]/60 text-pretty">
-          Catalog crawler means desktop Chrome 148, 149, or 150. Everyone else
-          is the rest of the day.
+          Shoppers per Hong Kong day.
         </p>
         {todayReading ? (
-          <div className="mt-4 grid grid-cols-3 gap-2">
+          <div className="mt-4">
             <ReadingStat label="Today" value={todayReading.visitors} />
-            <ReadingStat
-              label="Crawler"
-              value={todayReading.catalogCrawler}
-              tone="amber"
-            />
-            <ReadingStat
-              label="Everyone else"
-              value={todayReading.everyoneElse}
-              tone="emerald"
-            />
           </div>
         ) : null}
         <div className="mt-4 overflow-hidden rounded-xl border border-[var(--border)]">
-          <div className="hidden grid-cols-[minmax(0,1.4fr)_repeat(3,minmax(0,1fr))] gap-2 bg-[var(--muted)]/50 px-3 py-2 text-[11px] font-semibold uppercase tracking-wide text-[var(--foreground)]/50 sm:grid">
+          <div className="hidden grid-cols-[minmax(0,1fr)_auto] gap-2 bg-[var(--muted)]/50 px-3 py-2 text-[11px] font-semibold uppercase tracking-wide text-[var(--foreground)]/50 sm:grid">
             <span>Day</span>
             <span className="text-right">Visitors</span>
-            <span className="text-right">Crawler</span>
-            <span className="text-right">Everyone else</span>
           </div>
           <ul className="divide-y divide-[var(--border)]">
             {reading.map((row, index) => (
               <li key={row.day}>
-                <div className="px-3 py-3 sm:hidden">
-                  <div className="flex items-center justify-between gap-3">
-                    <span className="font-semibold">{formatReadingDay(row.day)}</span>
+                <div className="flex items-center justify-between gap-3 px-3 py-3 sm:hidden">
+                  <span className="flex min-w-0 items-center gap-2 font-semibold">
+                    {formatReadingDay(row.day)}
                     {index === 0 ? <TodayMark /> : null}
-                  </div>
-                  <p className="mt-1 text-xs tabular-nums text-[var(--foreground)]/65">
-                    {row.visitors} visitors · {row.catalogCrawler} crawler ·{" "}
-                    {row.everyoneElse} everyone else
-                  </p>
+                  </span>
+                  <span className="tabular-nums">{row.visitors}</span>
                 </div>
                 <div
                   className={cn(
-                    "hidden grid-cols-[minmax(0,1.4fr)_repeat(3,minmax(0,1fr))] items-center gap-2 px-3 py-2.5 text-sm sm:grid",
+                    "hidden grid-cols-[minmax(0,1fr)_auto] items-center gap-2 px-3 py-2.5 text-sm sm:grid",
                     index === 0 && "bg-[var(--muted)]/40",
                   )}
                 >
@@ -214,12 +198,6 @@ export default async function AdminVisitorsPage({
                     {index === 0 ? <TodayMark /> : null}
                   </span>
                   <span className="text-right tabular-nums">{row.visitors}</span>
-                  <span className="text-right tabular-nums text-amber-800">
-                    {row.catalogCrawler}
-                  </span>
-                  <span className="text-right tabular-nums">
-                    {row.everyoneElse}
-                  </span>
                 </div>
               </li>
             ))}
@@ -367,12 +345,12 @@ export default async function AdminVisitorsPage({
             leave the new fields blank.
           </p>
         </header>
-        {recent.length === 0 ? (
+        {visitCards.length === 0 ? (
           <div className="p-8">
             <EmptyHint />
           </div>
         ) : (
-          <VisitList visits={reviewCards(recent, orderBySession)} />
+          <VisitList visits={visitCards} />
         )}
       </section>
     </div>
@@ -419,9 +397,11 @@ function reviewCards(
   orderBySession: Map<string, string>,
 ): VisitCard[] {
   const verdicts = new Map(reviewVisitors(visits).map((verdict) => [verdict.id, verdict]));
-  return visits.map((visit) =>
-    visitCard(visit, verdicts.get(visit.id), orderBySession),
-  );
+  return visits.flatMap((visit) => {
+    const verdict = verdicts.get(visit.id);
+    if (verdict?.crawler) return [];
+    return [visitCard(visit, verdict, orderBySession)];
+  });
 }
 
 function visitCard(
