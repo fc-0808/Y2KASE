@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, type RefObject } from "react";
-import { stepCollapseChrome } from "./collapse-chrome";
+import { advanceCollapse, type CollapseMemory } from "./collapse-chrome";
 
 function headerHeight(): number {
   const raw = getComputedStyle(document.documentElement)
@@ -25,6 +25,10 @@ function headerHeight(): number {
  *
  * The listener is passive and the React update fires only when the boolean
  * changes, so a long scroll does not re-render the catalog on every frame.
+ *
+ * While the bar's height is changing, scroll anchoring moves `scrollY` the
+ * other way. Those samples are ignored, and anchoring is switched off, so the
+ * bar cannot open and close on every frame.
  */
 export function useCollapseOnScrollDown(
   enabled: boolean,
@@ -38,62 +42,82 @@ export function useCollapseOnScrollDown(
   }
 
   useEffect(() => {
-    const el = anchor.current;
     const header = document.querySelector<HTMLElement>("[data-storefront-header]");
-    if (!el && !header) return;
+    if (!header) return;
     const root = document.documentElement;
+    let headerHeightPx = "";
+    // The catalog bar used to be observed too. Its open/close animation then
+    // rewrote a CSS variable on every frame, which kept invalidating layout.
     const publish = () => {
-      if (el) root.style.setProperty("--catalog-bar-h", `${el.offsetHeight}px`);
       // The token is a guess. A wrapped announcement makes the real header
       // taller, and a short offset slides the filter rail up under it.
-      if (header) {
-        root.style.setProperty("--storefront-header-h", `${header.offsetHeight}px`);
-      }
+      const next = `${header.offsetHeight}px`;
+      if (next === headerHeightPx) return;
+      headerHeightPx = next;
+      root.style.setProperty("--storefront-header-h", next);
     };
     publish();
     const observer = new ResizeObserver(publish);
-    if (el) observer.observe(el);
-    if (header) observer.observe(header);
+    observer.observe(header);
     return () => {
       observer.disconnect();
-      root.style.removeProperty("--catalog-bar-h");
       root.style.removeProperty("--storefront-header-h");
     };
-  }, [anchor]);
+  }, []);
 
   useEffect(() => {
     if (!enabled) return;
 
-    let acc = 0;
-    let hidden = false;
+    let memory: CollapseMemory = {
+      hidden: false,
+      acc: 0,
+      settleUntil: 0,
+      lastHeight: -1,
+      pendingDy: 0,
+    };
     let last = window.scrollY;
     let frame = 0;
+    let settleTimer = 0;
+    let anchorSuppressed = false;
+    const root = document.documentElement;
+
+    const syncAnchor = (now: number) => {
+      const suppress = now < memory.settleUntil;
+      if (suppress === anchorSuppressed) return;
+      anchorSuppressed = suppress;
+      if (suppress) root.style.setProperty("overflow-anchor", "none");
+      else root.style.removeProperty("overflow-anchor");
+    };
+
+    const scheduleSettle = () => {
+      if (settleTimer) return;
+      const delay = Math.max(0, memory.settleUntil - performance.now());
+      settleTimer = window.setTimeout(() => {
+        settleTimer = 0;
+        apply();
+      }, delay);
+    };
 
     const apply = () => {
       frame = 0;
       const y = window.scrollY;
       const dy = y - last;
       last = y;
-      const limit = headerHeight();
-      const top = anchor.current?.getBoundingClientRect().top;
-      // The bar has scrolled back into normal flow. A translate used to
-      // break sticky here, so it stayed off-screen after the shopper
-      // scrolled up. If it is no longer stuck, it must be visible.
-      if (hidden && top != null && top > limit + 1) {
-        acc = 0;
-        hidden = false;
-        setCollapsed(false);
-        return;
-      }
-      if (!hidden && (top == null || top > limit + 1)) {
-        acc = 0;
-        return;
-      }
-      const next = stepCollapseChrome(hidden, acc, y, dy);
-      acc = next.acc;
-      if (next.hidden === hidden) return;
-      hidden = next.hidden;
-      setCollapsed(hidden);
+      const node = anchor.current;
+      const top = node ? node.getBoundingClientRect().top : null;
+      const next = advanceCollapse(memory, {
+        now: performance.now(),
+        y,
+        dy,
+        height: node?.offsetHeight ?? 0,
+        top,
+        limit: headerHeight(),
+      });
+      const changed = next.hidden !== memory.hidden;
+      memory = next;
+      syncAnchor(performance.now());
+      if (performance.now() < memory.settleUntil) scheduleSettle();
+      if (changed) setCollapsed(memory.hidden);
     };
 
     const onScroll = () => {
@@ -105,6 +129,8 @@ export function useCollapseOnScrollDown(
     return () => {
       window.removeEventListener("scroll", onScroll);
       if (frame) cancelAnimationFrame(frame);
+      if (settleTimer) window.clearTimeout(settleTimer);
+      if (anchorSuppressed) root.style.removeProperty("overflow-anchor");
     };
   }, [anchor, enabled]);
 
