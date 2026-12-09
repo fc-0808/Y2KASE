@@ -103,12 +103,27 @@ test("an AirPods + MagSafe URL drops MagSafe rather than emptying the grid", () 
   );
 });
 
+test("an AirPods + ring grip URL drops the ring rather than emptying the grid", () => {
+  const params = parseCatalogParams(
+    { device: "airpods", ring: "true" },
+    "/products",
+  );
+  assert.equal(params.ring, true);
+  const next = dropIncompatibleFacets(params);
+  assert.equal(next.ring, undefined);
+  assert.equal(buildCatalogHref(next), "/products?device=airpods");
+});
+
 test("iPhone + MagSafe is a valid pairing and is left alone", () => {
   const params = parseCatalogParams(
     { device: "iphone", magsafe: "true" },
     "/products",
   );
   assert.equal(dropIncompatibleFacets(params), params);
+  const ring = parseCatalogParams({ device: "iphone", ring: "true" }, "/products");
+  assert.equal(ring.ring, true);
+  assert.equal(dropIncompatibleFacets(ring), ring);
+  assert.equal(buildCatalogHref(ring), "/products?device=iphone&ring=true");
 });
 
 test("product-type counts roll up to device ids and ignore unknown types", () => {

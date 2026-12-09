@@ -98,6 +98,8 @@ export type CatalogSearchParams = {
   color?: string | string[];
   motif?: string | string[];
   magsafe?: string | string[];
+  /** `true` keeps cases with a raised ring grip. */
+  ring?: string | string[];
   page?: string | string[];
   sort?: string | string[];
 };
@@ -143,6 +145,8 @@ export type CatalogParams = {
   motifs: string[];
   /** Tri-state compatibility facet: MagSafe only / non-MagSafe only / either. */
   magsafe?: boolean;
+  /** Raised ring grip on the back of the case. A subset of MagSafe. */
+  ring?: boolean;
   sort: SortValue;
   /** 1-based page number. */
   page: number;
@@ -163,6 +167,7 @@ const FILTER_KEYS = [
   "colors",
   "motifs",
   "magsafe",
+  "ring",
   "sort",
 ] as const satisfies readonly (keyof CatalogParams)[];
 
@@ -267,6 +272,7 @@ export function parseCatalogParams(
   basePath: string,
 ): CatalogParams {
   const magsafe = first(sp.magsafe);
+  const ring = first(sp.ring);
   const sort = first(sp.sort);
   return {
     basePath,
@@ -278,6 +284,7 @@ export function parseCatalogParams(
     colors: parseColors(sp.color),
     motifs: parseMotifs(sp.motif),
     magsafe: magsafe === "true" ? true : magsafe === "false" ? false : undefined,
+    ring: ring === "true" ? true : undefined,
     sort: isSortValue(sort) ? sort : DEFAULT_SORT,
     page: parsePage(first(sp.page)),
   };
@@ -307,6 +314,7 @@ export function buildCatalogHref(
   for (const color of next.colors) qs.append("color", color);
   for (const motif of next.motifs) qs.append("motif", motif);
   if (next.magsafe !== undefined) qs.set("magsafe", String(next.magsafe));
+  if (next.ring) qs.set("ring", "true");
   if (next.sort !== DEFAULT_SORT) qs.set("sort", next.sort);
   if (next.page > 1) qs.set("page", String(next.page));
 
@@ -326,6 +334,7 @@ export function activeFilterCount(params: CatalogParams): number {
     (params.device ? 1 : 0) +
     (params.collection ? 1 : 0) +
     (params.magsafe !== undefined ? 1 : 0) +
+    (params.ring ? 1 : 0) +
     params.brands.length +
     params.colors.length +
     params.motifs.length
@@ -340,17 +349,18 @@ export function hasActiveFilters(params: CatalogParams): boolean {
 /**
  * Drop facet combinations that cannot return products.
  *
- * MagSafe is a phone-case attribute. `?device=airpods&magsafe=true` is a
- * stale or hand-edited URL, not a view — callers compare the result to the
- * input (by reference, or by href) and redirect to the cleaned state.
+ * MagSafe and the ring grip are phone-case attributes.
+ * `?device=airpods&magsafe=true` is a stale or hand-edited URL, not a view —
+ * callers compare the result to the input (by reference, or by href) and
+ * redirect to the cleaned state.
  */
 export function dropIncompatibleFacets(params: CatalogParams): CatalogParams {
   if (
     params.device &&
     !deviceOffersMagSafe(params.device) &&
-    params.magsafe !== undefined
+    (params.magsafe !== undefined || params.ring)
   ) {
-    return { ...params, magsafe: undefined };
+    return { ...params, magsafe: undefined, ring: undefined };
   }
   return params;
 }

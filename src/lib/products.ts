@@ -152,6 +152,8 @@ export type ProductQuery = {
    * a tag string so the negated ("Non-MagSafe") case is expressible.
    */
   magsafe?: boolean;
+  /** Raised ring grip. `true` keeps those cases; omitted means either. */
+  ring?: boolean;
   page?: number;
   sort?: SortValue;
 };
@@ -192,6 +194,7 @@ function normalizeProductQuery(query: ProductQuery): ProductQuery {
     ...(colors.length > 0 ? { colors } : {}),
     ...(motifs.length > 0 ? { motifs } : {}),
     ...(query.magsafe !== undefined ? { magsafe: query.magsafe } : {}),
+    ...(query.ring ? { ring: true } : {}),
     page,
     sort: query.sort ?? "newest",
   };
@@ -210,6 +213,7 @@ export function isDurableCatalogQuery(query: ProductQuery): boolean {
   if (query.sort && query.sort !== "newest") return false;
   if (query.tag) return false;
   if (query.magsafe !== undefined) return false;
+  if (query.ring) return false;
   if ((query.brands?.length ?? 0) > 0) return false;
   if ((query.colors?.length ?? 0) > 0) return false;
   if ((query.motifs?.length ?? 0) > 0) return false;
@@ -272,6 +276,11 @@ async function catalogFilters(
         ? sql`${MAGSAFE_TAG} = ANY(${products.tags})`
         : sql`NOT (${MAGSAFE_TAG} = ANY(${products.tags}))`,
     );
+  }
+  // Ring grip is the raised holder on a MagSafe case. Counted with MagSafe,
+  // so picking one option in that menu does not zero the others.
+  if (omit !== "magsafe" && query.ring) {
+    filters.push(sql`${MAGNETIC_RING_TAG} = ANY(${products.tags})`);
   }
 
   // Device filter → restrict to the device's product type(s).
@@ -511,7 +520,7 @@ async function computeProducts(query: ProductQuery): Promise<ProductPage> {
  */
 export type CatalogFacetCounts = {
   /** Compatibility facet, counted with every filter EXCEPT compatibility. */
-  magsafe: { on: number; off: number };
+  magsafe: { on: number; off: number; ring: number };
   /** Brand slug → count, with every filter EXCEPT the brand facet. */
   brands: Record<string, number>;
   /** Color family slug → count, with every filter EXCEPT the color facet. */
@@ -523,7 +532,7 @@ export type CatalogFacetCounts = {
 };
 
 const EMPTY_FACET_COUNTS: CatalogFacetCounts = {
-  magsafe: { on: 0, off: 0 },
+  magsafe: { on: 0, off: 0, ring: 0 },
   brands: {},
   colors: {},
   motifs: {},
@@ -651,10 +660,11 @@ async function countCompatibilityFacet(
     .select({
       on: sql<number>`count(*) filter (where ${MAGSAFE_TAG} = any(${products.tags}))::int`,
       off: sql<number>`count(*) filter (where not (${MAGSAFE_TAG} = any(${products.tags})))::int`,
+      ring: sql<number>`count(*) filter (where ${MAGNETIC_RING_TAG} = any(${products.tags}))::int`,
     })
     .from(products)
     .where(and(...(await catalogFilters(query, "magsafe"))));
-  return { on: row?.on ?? 0, off: row?.off ?? 0 };
+  return { on: row?.on ?? 0, off: row?.off ?? 0, ring: row?.ring ?? 0 };
 }
 
 /** Per-family counts from one aggregate scan, ignoring the color facet itself. */

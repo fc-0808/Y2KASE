@@ -116,6 +116,12 @@ export function buildCatalogChips(
       label: params.magsafe ? "MagSafe" : "Non-MagSafe",
       clearHref: buildCatalogHref(params, { magsafe: undefined }),
     });
+  if (params.ring)
+    chips.push({
+      key: "ring",
+      label: "Ring grip",
+      clearHref: buildCatalogHref(params, { ring: undefined }),
+    });
   if (params.tag)
     chips.push({
       key: "tag",

@@ -209,6 +209,7 @@ function ownSite(url: URL): { source: string; detail: string } {
   const brand = params.get("brand")?.trim();
   if (brand) notes.push(brand);
   if (params.get("magsafe") === "true") notes.push("MagSafe");
+  if (params.get("ring") === "true") notes.push("Ring grip");
   const medium = params.get("utm_medium");
   if (medium) notes.push(medium);
   const campaign = params.get("utm_campaign");
@@ -222,6 +223,7 @@ function ownSite(url: URL): { source: string; detail: string } {
     "page",
     "brand",
     "magsafe",
+    "ring",
     "utm_source",
     "utm_medium",
     "utm_campaign",

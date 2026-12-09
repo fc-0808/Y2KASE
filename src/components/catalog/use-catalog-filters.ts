@@ -40,7 +40,7 @@ import { treeSlugs } from "./facet-ui";
 
 /** Products each option would return, given the shopper's other filters. */
 export type FacetCounts = {
-  magsafe: { on: number; off: number };
+  magsafe: { on: number; off: number; ring: number };
   brands: Record<string, number>;
   colors: Record<string, number>;
   motifs: Record<string, number>;
@@ -76,6 +76,7 @@ export type CatalogFilterModel = {
   navigate: (overrides: Partial<CatalogParams>) => void;
   selectDevice: (device: string | undefined) => void;
   selectCompatibility: (magsafe: boolean | undefined) => void;
+  selectRing: () => void;
   toggleBrand: (slug: string) => void;
   toggleParent: (brand: BrandOption) => void;
   toggleChild: (brand: BrandOption, childSlug: string) => void;
@@ -154,8 +155,13 @@ export function useCatalogFilters({
   }
 
   function selectCompatibility(magsafe: boolean | undefined) {
-    if (magsafe === params.magsafe) return;
-    navigate({ magsafe });
+    if (magsafe === params.magsafe && !params.ring) return;
+    navigate({ magsafe, ring: undefined });
+  }
+
+  function selectRing() {
+    if (params.ring) return;
+    navigate({ ring: true, magsafe: undefined });
   }
 
   function selectDevice(device: string | undefined) {
@@ -166,6 +172,7 @@ export function useCatalogFilters({
     // lines, instead of lingering as a filter that can only return nothing.
     if (device && !deviceOffersMagSafe(device)) {
       next.magsafe = undefined;
+      next.ring = undefined;
     }
     navigate(next);
   }
@@ -267,16 +274,19 @@ export function useCatalogFilters({
   // value still shows, so a bookmark can be cleared.
   const magsafeStocked =
     params.magsafe !== undefined ||
+    params.ring === true ||
     counts.magsafe.on + counts.magsafe.off > 0;
   const compatibilityVisible =
     magsafeStocked &&
     (params.magsafe !== undefined ||
+      params.ring === true ||
       !scopedDevice ||
       deviceOffersMagSafe(scopedDevice));
 
-  const compatibilityLabel =
-    MAGSAFE_FACETS.find((facet) => facet.magsafe === params.magsafe)?.label ??
-    "MagSafe";
+  const compatibilityLabel = params.ring
+    ? "Ring grip"
+    : (MAGSAFE_FACETS.find((facet) => facet.magsafe === params.magsafe)?.label ??
+      "MagSafe");
 
   const activeBrandsLabel =
     selectedBrands.length === 1
@@ -343,6 +353,7 @@ export function useCatalogFilters({
     navigate,
     selectDevice,
     selectCompatibility,
+    selectRing,
     toggleBrand,
     toggleParent,
     toggleChild,

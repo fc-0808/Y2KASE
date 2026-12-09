@@ -99,6 +99,7 @@ export default async function ProductsPage({
     colors: params.colors.filter(isColorFamilySlug),
     motifs: params.motifs.filter(isMotifFamilySlug),
     magsafe: params.magsafe,
+    ring: params.ring,
     page: params.page,
     sort: params.sort,
   };
@@ -128,8 +129,9 @@ export default async function ProductsPage({
   const activeDevice = params.device ? findDevice(params.device) : undefined;
   const brandName = (slug: string) =>
     brandOptionName(brands, slug) ?? humanize(slug);
-  const magsafeLabel =
-    params.magsafe === true
+  const magsafeLabel = params.ring
+    ? "Ring grip"
+    : params.magsafe === true
       ? "MagSafe"
       : params.magsafe === false
         ? "Non-MagSafe"

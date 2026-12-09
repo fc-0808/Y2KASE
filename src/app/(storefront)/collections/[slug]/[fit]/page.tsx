@@ -209,6 +209,7 @@ async function Iphone18FitCatalog({
     colors: catalogParams.colors.filter(isColorFamilySlug),
     motifs: catalogParams.motifs.filter(isMotifFamilySlug),
     magsafe: catalogParams.magsafe,
+    ring: catalogParams.ring,
     page: catalogParams.page,
     sort: catalogParams.sort,
   };

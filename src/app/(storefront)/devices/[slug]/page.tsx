@@ -221,8 +221,9 @@ async function DeviceLandingContent({
   // The route, not the URL, names the device — drop MagSafe here the same
   // way `dropIncompatibleFacets` would if `?device=` were still in state.
   const catalogParams =
-    !deviceOffersMagSafe(slug) && scoped.magsafe !== undefined
-      ? { ...scoped, magsafe: undefined }
+    !deviceOffersMagSafe(slug) &&
+    (scoped.magsafe !== undefined || scoped.ring)
+      ? { ...scoped, magsafe: undefined, ring: undefined }
       : scoped;
   if (catalogParams !== scoped) {
     redirect(buildCatalogHref(catalogParams));
@@ -236,6 +237,7 @@ async function DeviceLandingContent({
     colors: catalogParams.colors.filter(isColorFamilySlug),
     motifs: catalogParams.motifs.filter(isMotifFamilySlug),
     magsafe: catalogParams.magsafe,
+    ring: catalogParams.ring,
     page: catalogParams.page,
     sort: catalogParams.sort,
   };

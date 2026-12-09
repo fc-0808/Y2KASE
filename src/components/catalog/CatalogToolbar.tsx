@@ -148,7 +148,10 @@ export function CatalogToolbar({
               className={cn(
                 "flex h-11 shrink-0 items-center rounded-full border px-3.5 text-sm font-bold shadow-sm transition",
                 "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:ring-offset-2",
-                params.device || params.magsafe !== undefined || filterOpen
+                params.device ||
+                params.magsafe !== undefined ||
+                params.ring ||
+                filterOpen
                   ? "border-[var(--primary)] bg-[var(--primary-soft)] text-[var(--primary)]"
                   : "border-[var(--border)] bg-[var(--card)] text-[var(--foreground)]/80",
               )}

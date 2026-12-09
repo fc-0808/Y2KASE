@@ -145,7 +145,7 @@ export function CatalogFilters({ model }: { model: CatalogFilterModel }) {
           <FacetTrigger
             panelId={`${panelId}-compatibility`}
             label={compatibilityLabel}
-            active={params.magsafe !== undefined}
+            active={params.magsafe !== undefined || params.ring === true}
             expanded={open === "compatibility"}
             onToggle={() =>
               setOpen(open === "compatibility" ? null : "compatibility")
@@ -176,11 +176,18 @@ export function MagSafeOptions({
   name: string;
   onChoose?: () => void;
 }) {
-  const { params, counts, selectCompatibility } = model;
+  const { params, counts, selectCompatibility, selectRing } = model;
   const total = counts.magsafe.on + counts.magsafe.off;
+  const ringCount = counts.magsafe.ring ?? 0;
+  const ringOn = params.ring === true;
 
   function choose(magsafe: boolean | undefined) {
     selectCompatibility(magsafe);
+    onChoose?.();
+  }
+
+  function chooseRing() {
+    selectRing();
     onChoose?.();
   }
 
@@ -192,12 +199,12 @@ export function MagSafeOptions({
         name={name}
         label="All cases"
         count={total}
-        checked={params.magsafe === undefined}
+        checked={params.magsafe === undefined && !ringOn}
         onSelect={() => choose(undefined)}
       />
       {MAGSAFE_FACETS.map((facet) => {
         const count = facet.magsafe ? counts.magsafe.on : counts.magsafe.off;
-        const checked = params.magsafe === facet.magsafe;
+        const checked = !ringOn && params.magsafe === facet.magsafe;
         return (
           <OptionRow
             key={facet.id}
@@ -211,6 +218,15 @@ export function MagSafeOptions({
           />
         );
       })}
+      <OptionRow
+        type="radio"
+        name={name}
+        label="Ring grip"
+        count={ringCount}
+        checked={ringOn}
+        disabled={ringCount === 0 && !ringOn}
+        onSelect={chooseRing}
+      />
     </fieldset>
   );
 }
