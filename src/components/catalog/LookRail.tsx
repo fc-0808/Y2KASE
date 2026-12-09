@@ -292,20 +292,7 @@ export function LookRail({
           aria-label={segments.length > 1 ? undefined : SEGMENT_LABEL[segment]}
           aria-busy={model.isPending}
           onMouseLeave={() => window.clearTimeout(prefetchTimer.current)}
-          className={cn(
-            "relative -mx-4 flex w-full min-w-0 snap-x snap-proximity gap-2 overflow-x-auto overflow-y-hidden scroll-px-4 px-4 pb-1 [-ms-overflow-style:none] [scrollbar-width:none] sm:-mx-6 sm:scroll-px-6 sm:px-6 lg:mx-0 lg:scroll-px-0 lg:gap-3 lg:px-0 [&::-webkit-scrollbar]:hidden",
-            (edges.left || edges.right) &&
-              "[mask-size:100%_100%] [mask-repeat:no-repeat] [mask-position:0_0]",
-            edges.left &&
-              edges.right &&
-              "[mask-image:linear-gradient(to_right,transparent,black_12px,black_calc(100%-32px),transparent)]",
-            edges.left &&
-              !edges.right &&
-              "[mask-image:linear-gradient(to_right,transparent,black_12px)]",
-            !edges.left &&
-              edges.right &&
-              "[mask-image:linear-gradient(to_right,black_calc(100%-32px),transparent)]",
-          )}
+          className="relative -mx-4 flex w-[calc(100%+2rem)] min-w-0 snap-x snap-proximity gap-2 overflow-x-auto overflow-y-hidden scroll-px-4 px-4 pb-1 [-ms-overflow-style:none] [scrollbar-width:none] sm:-mx-6 sm:w-[calc(100%+3rem)] sm:scroll-px-6 sm:px-6 lg:mx-0 lg:w-full lg:scroll-px-0 lg:gap-3 lg:px-0 [&::-webkit-scrollbar]:hidden"
         >
           {segment === "characters" &&
             orderedCharacters.map((tile) => {
@@ -556,9 +543,9 @@ function RailArrow({
       onClick={onClick}
       aria-label={side === "left" ? "Scroll designs left" : "Scroll designs right"}
       className={cn(
-        "absolute z-10 grid size-9 place-items-center rounded-full",
-        "bg-white/35 text-[var(--foreground)]/45 backdrop-blur-[2px]",
-        "transition hover:bg-white/70 hover:text-[var(--foreground)]/80",
+        "absolute z-10 grid size-8 place-items-center rounded-full",
+        "border border-black/10 bg-white text-[var(--foreground)]/75 shadow-[0_2px_8px_rgba(80,40,80,0.16)]",
+        "transition hover:text-[var(--primary)]",
         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
         square ? "top-6 lg:top-9" : "top-1.5 lg:top-3.5",
         side === "left" ? "-left-1 lg:left-0" : "-right-1 lg:right-0",
