@@ -10,9 +10,9 @@
  *
  * ── Two chromes, one state ──────────────────────────────────────────────────
  * Both widths ask for a design with the look rail. Desktop keeps a Device
- * pill when the catalog sells more than one kind of product. The phone uses
- * the same question as a short sheet, and otherwise the bar is search plus
- * sort — characters, themes, colors and MagSafe are not a second menu.
+ * pill when the catalog sells more than one kind of product, and a MagSafe
+ * pill on phone-case pages. The phone uses those same questions as a short
+ * sheet. Characters, themes and colors stay in the rail.
  * The whole stack sticks under the header in the page color. Scrolling down
  * tucks it away; scrolling up brings the search row and the look rail back.
  *
@@ -120,7 +120,7 @@ export function CatalogToolbar({
         }}
       >
         <div className="flex items-center gap-3 lg:hidden">
-          {model.deviceFacetVisible && (
+          {(model.deviceFacetVisible || model.compatibilityVisible) && (
             <button
               type="button"
               onClick={() => {
@@ -132,12 +132,16 @@ export function CatalogToolbar({
               className={cn(
                 "flex h-11 shrink-0 items-center rounded-full border px-3.5 text-sm font-bold shadow-sm transition",
                 "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:ring-offset-2",
-                params.device || filterOpen
+                params.device || params.magsafe !== undefined || filterOpen
                   ? "border-[var(--primary)] bg-[var(--primary-soft)] text-[var(--primary)]"
                   : "border-[var(--border)] bg-[var(--card)] text-[var(--foreground)]/80",
               )}
             >
-              {model.deviceTriggerLabel}
+              {model.deviceFacetVisible && model.compatibilityVisible
+                ? "Filters"
+                : model.deviceFacetVisible
+                  ? model.deviceTriggerLabel
+                  : model.compatibilityLabel}
             </button>
           )}
           <CatalogSearch

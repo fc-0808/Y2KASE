@@ -262,14 +262,21 @@ export function useCatalogFilters({
       : "Device";
 
   const scopedDevice = lockedDevice ?? params.device;
-  const compatibilityVisible =
+  // MagSafe is a phone-case question. A locked AirPods or stationery page
+  // cannot answer it, and an empty slice has nothing to split. A selected
+  // value still shows, so a bookmark can be cleared.
+  const magsafeStocked =
     params.magsafe !== undefined ||
-    !scopedDevice ||
-    deviceOffersMagSafe(scopedDevice);
+    counts.magsafe.on + counts.magsafe.off > 0;
+  const compatibilityVisible =
+    magsafeStocked &&
+    (params.magsafe !== undefined ||
+      !scopedDevice ||
+      deviceOffersMagSafe(scopedDevice));
 
   const compatibilityLabel =
     MAGSAFE_FACETS.find((facet) => facet.magsafe === params.magsafe)?.label ??
-    "Compatibility";
+    "MagSafe";
 
   const activeBrandsLabel =
     selectedBrands.length === 1
