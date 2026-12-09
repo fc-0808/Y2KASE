@@ -41,15 +41,15 @@ function frameClass(size: "sm" | "lg", className?: string) {
 }
 
 /**
- * Back of a case. MagSafe adds the white magnet ring; Non-MagSafe crosses
- * that spot out. Same shell as the iPhone glyph so the filter rows match.
+ * Back of a case. MagSafe is a thin magnet circle, the ring grip is a raised
+ * hoop you can see through, and Non-MagSafe crosses that spot out.
  */
 export function CompatibilityGlyph({
   kind,
   size = "sm",
   className,
 }: {
-  kind: "magsafe" | "plain";
+  kind: "magsafe" | "plain" | "ring";
   size?: "sm" | "lg";
   className?: string;
 }) {
@@ -97,6 +97,11 @@ export function CompatibilityGlyph({
           stroke="#fff"
           strokeWidth="1.7"
         />
+      ) : kind === "ring" ? (
+        <>
+          <circle cx="12" cy="14.2" r="3.7" fill="#fff" />
+          <circle cx="12" cy="14.2" r="1.65" fill={`url(#${g})`} />
+        </>
       ) : (
         <path
           d="M9.4 11.6 L14.6 16.8"

@@ -229,6 +229,7 @@ export function MagSafeOptions({
         checked={ringOn}
         disabled={ringCount === 0 && !ringOn}
         onSelect={chooseRing}
+        swatch={<CompatibilityGlyph kind="ring" />}
       />
     </fieldset>
   );
