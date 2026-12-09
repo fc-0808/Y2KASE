@@ -109,7 +109,7 @@ export function CatalogToolbar({
           setSearchFocused(false);
         }}
         className={cn(
-          "sticky top-[var(--storefront-header-h)] z-30 -mx-4 bg-background [overflow-anchor:none] sm:-mx-6",
+          "sticky top-[var(--storefront-header-h)] z-30 -mx-4 w-full min-w-0 max-w-full bg-background [overflow-anchor:none] sm:-mx-6",
           flushTop && "-mt-4 sm:-mt-6",
           collapsed && "pointer-events-none",
         )}
@@ -121,21 +121,22 @@ export function CatalogToolbar({
          * top cut off and the product prices showing through.
          */}
         <div
-          className="grid transition-[grid-template-rows] duration-200 ease-out motion-reduce:transition-none"
+          className="grid w-full min-w-0 transition-[grid-template-rows] duration-200 ease-out motion-reduce:transition-none"
           style={{ gridTemplateRows: collapsed ? "0fr" : "1fr" }}
         >
         <div
           className={cn(
+            "min-w-0",
             collapsed ? "min-h-0 overflow-hidden" : "overflow-visible",
           )}
         >
         <div
           className={cn(
-            "px-4 pb-1 sm:px-6 lg:pb-2",
+            "min-w-0 px-4 pb-1 sm:px-6 lg:pb-2",
             flushTop && "pt-2 sm:pt-2",
           )}
         >
-        <div className="flex items-center gap-3 lg:hidden">
+        <div className="flex min-w-0 items-center gap-3 lg:hidden">
           {(model.deviceFacetVisible || model.compatibilityVisible) && (
             <button
               type="button"
@@ -238,7 +239,7 @@ function CatalogSearch({
   return (
     <form
       action={params.basePath}
-      className={cn("relative flex-1", className)}
+      className={cn("relative min-w-0 flex-1", className)}
     >
       <PreservedFacets params={params} />
       <Search
@@ -252,7 +253,7 @@ function CatalogSearch({
         placeholder={searchPlaceholder}
         aria-label={searchLabel}
         key={params.q ?? ""}
-        className="h-11 w-full rounded-full border border-[var(--border)] bg-[var(--card)] pl-10 pr-4 text-sm shadow-sm outline-none transition focus:border-[var(--primary)] lg:h-10"
+        className="h-11 w-full min-w-0 rounded-full border border-[var(--border)] bg-[var(--card)] pl-10 pr-4 text-sm shadow-sm outline-none transition focus:border-[var(--primary)] lg:h-10"
       />
     </form>
   );

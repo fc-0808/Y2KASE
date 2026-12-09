@@ -201,7 +201,7 @@ export function LookRail({
   }
 
   return (
-    <div className="mt-1.5 lg:mt-2">
+    <div className="mt-1.5 min-w-0 lg:mt-2">
       {segments.length > 1 && (
         <div
           role="tablist"
@@ -267,7 +267,7 @@ export function LookRail({
         </div>
       )}
 
-      <div className="relative mt-1 lg:mt-1.5">
+      <div className="relative mt-1 min-w-0 lg:mt-1.5">
         {edges.left && (
           <RailArrow
             side="left"
@@ -293,7 +293,7 @@ export function LookRail({
           aria-busy={model.isPending}
           onMouseLeave={() => window.clearTimeout(prefetchTimer.current)}
           className={cn(
-            "relative -mx-4 flex snap-x snap-proximity gap-2 overflow-x-auto overflow-y-hidden scroll-px-4 px-4 pb-1 [-ms-overflow-style:none] [scrollbar-width:none] sm:-mx-6 sm:scroll-px-6 sm:px-6 lg:mx-0 lg:scroll-px-0 lg:gap-3 lg:px-0 [&::-webkit-scrollbar]:hidden",
+            "relative -mx-4 flex w-full min-w-0 snap-x snap-proximity gap-2 overflow-x-auto overflow-y-hidden scroll-px-4 px-4 pb-1 [-ms-overflow-style:none] [scrollbar-width:none] sm:-mx-6 sm:scroll-px-6 sm:px-6 lg:mx-0 lg:scroll-px-0 lg:gap-3 lg:px-0 [&::-webkit-scrollbar]:hidden",
             (edges.left || edges.right) &&
               "[mask-size:100%_100%] [mask-repeat:no-repeat] [mask-position:0_0]",
             edges.left &&
