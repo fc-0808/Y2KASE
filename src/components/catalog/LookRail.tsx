@@ -293,7 +293,9 @@ export function LookRail({
           aria-busy={model.isPending}
           onMouseLeave={() => window.clearTimeout(prefetchTimer.current)}
           className={cn(
-            "relative -mx-4 flex snap-x snap-proximity gap-2 overflow-x-auto scroll-px-4 px-4 pb-1 [-ms-overflow-style:none] [scrollbar-width:none] sm:-mx-6 sm:scroll-px-6 sm:px-6 lg:mx-0 lg:scroll-px-0 lg:gap-3 lg:px-0 [&::-webkit-scrollbar]:hidden",
+            "relative -mx-4 flex snap-x snap-proximity gap-2 overflow-x-auto overflow-y-hidden scroll-px-4 px-4 pb-1 [-ms-overflow-style:none] [scrollbar-width:none] sm:-mx-6 sm:scroll-px-6 sm:px-6 lg:mx-0 lg:scroll-px-0 lg:gap-3 lg:px-0 [&::-webkit-scrollbar]:hidden",
+            (edges.left || edges.right) &&
+              "[mask-size:100%_100%] [mask-repeat:no-repeat] [mask-position:0_0]",
             edges.left &&
               edges.right &&
               "[mask-image:linear-gradient(to_right,transparent,black_12px,black_calc(100%-32px),transparent)]",

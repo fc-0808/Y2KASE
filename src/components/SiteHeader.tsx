@@ -35,7 +35,7 @@ export async function SiteHeader() {
     getDeviceFacetCounts().catch(() => undefined),
   ]);
   return (
-    <div className="sticky top-0 z-40">
+    <div data-storefront-header className="sticky top-0 z-40">
       <AnnouncementBar />
       <Navbar collections={collections} deviceCounts={deviceCounts} />
     </div>

@@ -109,16 +109,32 @@ export function CatalogToolbar({
           setSearchFocused(false);
         }}
         className={cn(
-          "sticky z-30 -mx-4 bg-background px-4 pb-1 transition-[top] duration-200 ease-out motion-reduce:transition-none sm:-mx-6 sm:px-6 lg:pb-2",
-          flushTop && "-mt-4 pt-2 sm:-mt-6 sm:pt-2",
+          "sticky top-[var(--storefront-header-h)] z-30 -mx-4 bg-background [overflow-anchor:none] sm:-mx-6",
+          flushTop && "-mt-4 sm:-mt-6",
           collapsed && "pointer-events-none",
         )}
-        style={{
-          top: collapsed
-            ? "calc(var(--storefront-header-h) - var(--catalog-bar-h, 0px))"
-            : "var(--storefront-header-h)",
-        }}
       >
+        {/*
+         * Collapse by shrinking this row, never by sliding `top` upward.
+         * A negative sticky offset is clipped by the page, and after a
+         * scroll down and back up the character rail came back with its
+         * top cut off and the product prices showing through.
+         */}
+        <div
+          className="grid transition-[grid-template-rows] duration-200 ease-out motion-reduce:transition-none"
+          style={{ gridTemplateRows: collapsed ? "0fr" : "1fr" }}
+        >
+        <div
+          className={cn(
+            collapsed ? "min-h-0 overflow-hidden" : "overflow-visible",
+          )}
+        >
+        <div
+          className={cn(
+            "px-4 pb-1 sm:px-6 lg:pb-2",
+            flushTop && "pt-2 sm:pt-2",
+          )}
+        >
         <div className="flex items-center gap-3 lg:hidden">
           {(model.deviceFacetVisible || model.compatibilityVisible) && (
             <button
@@ -178,6 +194,9 @@ export function CatalogToolbar({
           characters={characters}
           characterPage={characterPage}
         />
+        </div>
+        </div>
+        </div>
       </div>
 
       <CatalogFilterSheet

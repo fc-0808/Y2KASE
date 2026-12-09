@@ -39,17 +39,25 @@ export function useCollapseOnScrollDown(
 
   useEffect(() => {
     const el = anchor.current;
-    if (!el) return;
+    const header = document.querySelector<HTMLElement>("[data-storefront-header]");
+    if (!el && !header) return;
     const root = document.documentElement;
     const publish = () => {
-      root.style.setProperty("--catalog-bar-h", `${el.offsetHeight}px`);
+      if (el) root.style.setProperty("--catalog-bar-h", `${el.offsetHeight}px`);
+      // The token is a guess. A wrapped announcement makes the real header
+      // taller, and a short offset slides the filter rail up under it.
+      if (header) {
+        root.style.setProperty("--storefront-header-h", `${header.offsetHeight}px`);
+      }
     };
     publish();
     const observer = new ResizeObserver(publish);
-    observer.observe(el);
+    if (el) observer.observe(el);
+    if (header) observer.observe(header);
     return () => {
       observer.disconnect();
       root.style.removeProperty("--catalog-bar-h");
+      root.style.removeProperty("--storefront-header-h");
     };
   }, [anchor]);
 
@@ -60,13 +68,13 @@ export function useCollapseOnScrollDown(
     let hidden = false;
     let last = window.scrollY;
     let frame = 0;
-    const limit = headerHeight();
 
     const apply = () => {
       frame = 0;
       const y = window.scrollY;
       const dy = y - last;
       last = y;
+      const limit = headerHeight();
       const top = anchor.current?.getBoundingClientRect().top;
       // The bar has scrolled back into normal flow. A translate used to
       // break sticky here, so it stayed off-screen after the shopper
