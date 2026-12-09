@@ -40,6 +40,76 @@ function frameClass(size: "sm" | "lg", className?: string) {
   return className ?? (size === "lg" ? "h-9 w-9" : "h-4 w-4 shrink-0");
 }
 
+/**
+ * Back of a case. MagSafe adds the white magnet ring; Non-MagSafe crosses
+ * that spot out. Same shell as the iPhone glyph so the filter rows match.
+ */
+export function CompatibilityGlyph({
+  kind,
+  size = "sm",
+  className,
+}: {
+  kind: "magsafe" | "plain";
+  size?: "sm" | "lg";
+  className?: string;
+}) {
+  const g = useGradientId();
+  return (
+    <svg
+      aria-hidden
+      viewBox="0 0 24 24"
+      className={frameClass(size, className)}
+    >
+      <defs>
+        <linearGradient id={g} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor={SHELL[0]} />
+          <stop offset="0.55" stopColor={SHELL[1]} />
+          <stop offset="1" stopColor={SHELL[2]} />
+        </linearGradient>
+      </defs>
+      <rect
+        x="7.1"
+        y="1.4"
+        width="9.8"
+        height="21.2"
+        rx="2.7"
+        fill={`url(#${g})`}
+        stroke="#fff"
+        strokeWidth="1.3"
+      />
+      <rect
+        x="8.5"
+        y="3.1"
+        width="4.4"
+        height="4.4"
+        rx="1.2"
+        fill={INK}
+        opacity="0.34"
+      />
+      <circle cx="9.7" cy="4.5" r="0.55" fill="#fff" />
+      <circle cx="11.6" cy="4.5" r="0.55" fill="#fff" />
+      {kind === "magsafe" ? (
+        <circle
+          cx="12"
+          cy="14.2"
+          r="3.5"
+          fill="none"
+          stroke="#fff"
+          strokeWidth="1.7"
+        />
+      ) : (
+        <path
+          d="M9.4 11.6 L14.6 16.8"
+          fill="none"
+          stroke="#fff"
+          strokeWidth="1.7"
+          strokeLinecap="round"
+        />
+      )}
+    </svg>
+  );
+}
+
 function useGradientId() {
   return useId().replace(/:/g, "");
 }

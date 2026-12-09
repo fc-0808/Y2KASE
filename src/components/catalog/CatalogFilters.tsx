@@ -15,7 +15,7 @@ import { browseRootOf, deviceFilterLabel } from "@/lib/catalog/devices";
 import { MAGSAFE_FACETS } from "@/lib/catalog/magsafe";
 import type { CatalogFilterModel } from "./use-catalog-filters";
 import { FacetPanel, FacetTrigger, OptionRow } from "./facet-ui";
-import { DeviceGlyph } from "@/components/brand/DeviceGlyph";
+import { CompatibilityGlyph, DeviceGlyph } from "@/components/brand/DeviceGlyph";
 
 export type { BrandOption } from "./brand-options";
 export type { FacetCounts } from "./use-catalog-filters";
@@ -215,6 +215,9 @@ export function MagSafeOptions({
             checked={checked}
             disabled={count === 0 && !checked}
             onSelect={() => choose(facet.magsafe)}
+            swatch={
+              <CompatibilityGlyph kind={facet.magsafe ? "magsafe" : "plain"} />
+            }
           />
         );
       })}
