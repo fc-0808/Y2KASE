@@ -9,6 +9,7 @@
  * fall back to a clean on-brand gradient tile, so a missing image never 404s.
  */
 export const COLLECTION_COVER_SLUGS: ReadonlySet<string> = new Set<string>([
+  "buzz-lightyear",
   "chiikawa",
   "cinnamoroll",
   "crayon-shin-chan",
@@ -27,9 +28,11 @@ export const COLLECTION_COVER_SLUGS: ReadonlySet<string> = new Set<string>([
   "pochacco",
   "pompompurin",
   "rilakkuma",
+  "sailor-moon",
   "sanrio",
   "tamagotchi",
   "toy-story",
+  "xiaoyu",
 ]);
 
 /**
@@ -37,7 +40,7 @@ export const COLLECTION_COVER_SLUGS: ReadonlySet<string> = new Set<string>([
  * stable filenames, this query param forces browsers to re-fetch the art
  * whenever it's regenerated instead of serving a stale cached image.
  */
-export const COLLECTION_COVERS_VERSION = "mw2z0nwn";
+export const COLLECTION_COVERS_VERSION = "mxfn5ld6";
 
 /** Public path to a collection's generated cover image (cache-busted). */
 export function collectionCoverSrc(slug: string): string {

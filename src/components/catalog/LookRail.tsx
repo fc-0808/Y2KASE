@@ -543,9 +543,9 @@ function RailArrow({
       onClick={onClick}
       aria-label={side === "left" ? "Scroll designs left" : "Scroll designs right"}
       className={cn(
-        "absolute z-10 grid size-8 place-items-center rounded-full",
-        "border border-black/10 bg-white text-[var(--foreground)]/75 shadow-[0_2px_8px_rgba(80,40,80,0.16)]",
-        "transition hover:text-[var(--primary)]",
+        "absolute z-10 grid size-9 place-items-center rounded-full",
+        "bg-white/35 text-[var(--foreground)]/45 backdrop-blur-[2px]",
+        "transition hover:bg-white/70 hover:text-[var(--foreground)]/80",
         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
         square ? "top-6 lg:top-9" : "top-1.5 lg:top-3.5",
         side === "left" ? "-left-1 lg:left-0" : "-right-1 lg:right-0",
