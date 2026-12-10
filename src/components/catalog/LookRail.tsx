@@ -137,6 +137,19 @@ export function LookRail({
       el.addEventListener("click", blockClick, { capture: true, once: true });
     };
     const blockDrag = (event: DragEvent) => event.preventDefault();
+    // A vertical wheel over this row must scroll the page. Otherwise the
+    // row swallows it after a sideways browse, and the filter bar never hides.
+    const onWheel = (event: WheelEvent) => {
+      if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
+      event.preventDefault();
+      const dy =
+        event.deltaMode === WheelEvent.DOM_DELTA_LINE
+          ? event.deltaY * 16
+          : event.deltaMode === WheelEvent.DOM_DELTA_PAGE
+            ? event.deltaY * window.innerHeight
+            : event.deltaY;
+      window.scrollBy({ top: dy, left: 0 });
+    };
 
     observer.observe(el);
     el.addEventListener("pointerdown", onDown);
@@ -144,6 +157,7 @@ export function LookRail({
     el.addEventListener("pointerup", onUp);
     el.addEventListener("pointercancel", onUp);
     el.addEventListener("dragstart", blockDrag);
+    el.addEventListener("wheel", onWheel, { passive: false });
     return () => {
       el.removeEventListener("scroll", measure);
       el.removeEventListener("pointerdown", onDown);
@@ -151,6 +165,7 @@ export function LookRail({
       el.removeEventListener("pointerup", onUp);
       el.removeEventListener("pointercancel", onUp);
       el.removeEventListener("dragstart", blockDrag);
+      el.removeEventListener("wheel", onWheel);
       observer.disconnect();
     };
   }, [measure, segment, characters.length, themes.length, colors.length]);
@@ -333,7 +348,7 @@ export function LookRail({
           aria-label={segments.length > 1 ? undefined : SEGMENT_LABEL[segment]}
           aria-busy={model.isPending}
           onMouseLeave={() => window.clearTimeout(prefetchTimer.current)}
-          className="relative -mx-4 flex w-[calc(100%+2rem)] min-w-0 snap-x snap-proximity gap-2 overflow-x-auto overflow-y-hidden scroll-px-4 px-4 pb-1 [-ms-overflow-style:none] [scrollbar-width:none] sm:-mx-6 sm:w-[calc(100%+3rem)] sm:scroll-px-6 sm:px-6 lg:mx-0 lg:w-full lg:cursor-grab lg:scroll-px-0 lg:select-none lg:gap-3 lg:px-0 [&::-webkit-scrollbar]:hidden"
+          className="relative -mx-4 flex w-[calc(100%+2rem)] min-w-0 snap-x snap-proximity gap-2 overflow-x-auto overflow-y-hidden [overscroll-behavior-x:contain] scroll-px-4 px-4 pb-1 [-ms-overflow-style:none] [scrollbar-width:none] sm:-mx-6 sm:w-[calc(100%+3rem)] sm:scroll-px-6 sm:px-6 lg:mx-0 lg:w-full lg:cursor-grab lg:scroll-px-0 lg:select-none lg:gap-3 lg:px-0 [&::-webkit-scrollbar]:hidden"
         >
           {segment === "characters" &&
             orderedCharacters.map((tile) => {

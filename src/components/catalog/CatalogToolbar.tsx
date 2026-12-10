@@ -108,9 +108,8 @@ export function CatalogToolbar({
   const [searchFocused, setSearchFocused] = useState(false);
   const closeFilters = useCallback(() => setFilterOpen(false), []);
   const closeSort = useCallback(() => setSortOpen(false), []);
-  // Typing or an open sheet pins the chrome. A downward scroll tucks the
-  // search row and the character rail under the header; scrolling up brings
-  // both back, even mid-page.
+  // Typing or an open sheet pins the chrome. Focusing a character does
+  // not — otherwise browsing the row would keep the bar from tucking away.
   const barRef = useRef<HTMLDivElement>(null);
   const collapsed = useCollapseOnScrollDown(
     !filterOpen && !sortOpen && !searchFocused,
@@ -122,12 +121,6 @@ export function CatalogToolbar({
       <div
         ref={barRef}
         inert={collapsed}
-        onFocusCapture={() => setSearchFocused(true)}
-        onBlurCapture={(event) => {
-          const next = event.relatedTarget;
-          if (next instanceof Node && event.currentTarget.contains(next)) return;
-          setSearchFocused(false);
-        }}
         className={cn(
           "sticky top-[var(--storefront-header-h)] z-30 -mx-4 w-[calc(100%+2rem)] min-w-0 [overflow-anchor:none] sm:-mx-6 sm:w-[calc(100%+3rem)]",
           flushTop && "-mt-4 sm:-mt-6",
@@ -183,6 +176,7 @@ export function CatalogToolbar({
             searchPlaceholder={searchPlaceholder}
             searchLabel={searchLabel}
             className="min-w-0"
+            onFocusChange={setSearchFocused}
           />
           <SortTriggerButton
             params={params}
@@ -203,6 +197,7 @@ export function CatalogToolbar({
             searchPlaceholder={searchPlaceholder}
             searchLabel={searchLabel}
             className="w-full max-w-md"
+            onFocusChange={setSearchFocused}
           />
           <SortMenu params={params} />
         </div>
@@ -243,11 +238,13 @@ function CatalogSearch({
   searchPlaceholder,
   searchLabel,
   className,
+  onFocusChange,
 }: {
   params: CatalogParams;
   searchPlaceholder: string;
   searchLabel: string;
   className?: string;
+  onFocusChange?: (focused: boolean) => void;
 }) {
   return (
     <form
@@ -266,6 +263,8 @@ function CatalogSearch({
         placeholder={searchPlaceholder}
         aria-label={searchLabel}
         key={params.q ?? ""}
+        onFocus={() => onFocusChange?.(true)}
+        onBlur={() => onFocusChange?.(false)}
         className="h-11 w-full min-w-0 rounded-full border border-[var(--border)] bg-[var(--card)] pl-10 pr-4 text-sm shadow-sm outline-none transition focus:border-[var(--primary)] lg:h-10"
       />
     </form>
