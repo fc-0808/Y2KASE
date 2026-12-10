@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import {
   advanceCollapse,
+  CHROME_JUMP_HIDE_AFTER,
   CHROME_LAYOUT_SETTLE_MS,
+  CHROME_STUCK_SLOP,
   stepCollapseChrome,
   type CollapseMemory,
 } from "../src/components/catalog/collapse-chrome";
@@ -47,6 +49,12 @@ test("reversing direction resets the accumulator", () => {
 test("an address-bar jump downward does not hide the bar", () => {
   const next = stepCollapseChrome(false, 10, 80, 200);
   assert.equal(next.hidden, false);
+  assert.equal(next.acc, 0);
+});
+
+test("a mouse-wheel step down the page hides the bar", () => {
+  const next = stepCollapseChrome(false, 0, CHROME_JUMP_HIDE_AFTER + 40, 180);
+  assert.equal(next.hidden, true);
   assert.equal(next.acc, 0);
 });
 

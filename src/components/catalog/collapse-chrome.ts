@@ -15,6 +15,14 @@
 export const CHROME_SCROLL_THRESHOLD = 12;
 export const CHROME_TOP_LOCK = 8;
 export const CHROME_JUMP = 140;
+/** A wheel notch or a stuck bar can sit a few pixels off the header. */
+export const CHROME_STUCK_SLOP = 6;
+/**
+ * Below this scroll offset a large downward step is treated as the mobile
+ * address bar resizing. Further down the page, the same step is a shopper
+ * on a mouse making room.
+ */
+export const CHROME_JUMP_HIDE_AFTER = 160;
 /** How long a bar-height change keeps owning the scroll position. */
 export const CHROME_LAYOUT_SETTLE_MS = 120;
 
@@ -52,10 +60,13 @@ export function stepCollapseChrome(
 ): { hidden: boolean; acc: number } {
   if (y <= CHROME_TOP_LOCK) return { hidden: false, acc: 0 };
   if (dy === 0) return { hidden, acc };
-  // A large step down is the mobile browser chrome resizing, not a choice to
-  // hide the bar. A large step up is the shopper coming back — show it.
+  // A large step up is the shopper coming back. A large step down near the
+  // top is the mobile address bar, so it is ignored. Further down the page a
+  // mouse wheel sends the same size step, and that should tuck the bar away.
   if (Math.abs(dy) > CHROME_JUMP) {
-    return dy < 0 ? { hidden: false, acc: 0 } : { hidden, acc: 0 };
+    if (dy < 0) return { hidden: false, acc: 0 };
+    if (y > CHROME_JUMP_HIDE_AFTER) return { hidden: true, acc: 0 };
+    return { hidden, acc: 0 };
   }
   let next = acc;
   if ((dy > 0 && next < 0) || (dy < 0 && next > 0)) next = 0;
@@ -106,11 +117,11 @@ export function advanceCollapse(
     hidden &&
     !collapsedBox &&
     sample.top != null &&
-    sample.top > sample.limit + 1
+    sample.top > sample.limit + CHROME_STUCK_SLOP
   ) {
     return { hidden: false, ...rested };
   }
-  if (!hidden && (sample.top == null || sample.top > sample.limit + 1)) {
+  if (!hidden && (sample.top == null || sample.top > sample.limit + CHROME_STUCK_SLOP)) {
     return { hidden, ...rested };
   }
 

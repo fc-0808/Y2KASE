@@ -107,9 +107,50 @@ export function LookRail({
     if (!el) return;
     el.addEventListener("scroll", measure, { passive: true });
     const observer = new ResizeObserver(measure);
+
+    // A mouse can drag the row. Touch already pans it. A small press still
+    // clicks a character; a real drag does not.
+    let drag: { id: number; x: number; left: number; moved: boolean } | null = null;
+    const onDown = (event: PointerEvent) => {
+      if (event.pointerType !== "mouse" || event.button !== 0) return;
+      drag = { id: event.pointerId, x: event.clientX, left: el.scrollLeft, moved: false };
+      el.setPointerCapture(event.pointerId);
+    };
+    const onMove = (event: PointerEvent) => {
+      if (!drag || drag.id !== event.pointerId) return;
+      const dx = event.clientX - drag.x;
+      if (!drag.moved && Math.abs(dx) < 5) return;
+      drag.moved = true;
+      el.classList.add("cursor-grabbing", "snap-none");
+      el.scrollLeft = drag.left - dx;
+    };
+    const onUp = (event: PointerEvent) => {
+      if (!drag || drag.id !== event.pointerId) return;
+      const moved = drag.moved;
+      drag = null;
+      el.classList.remove("cursor-grabbing", "snap-none");
+      if (!moved) return;
+      const blockClick = (click: MouseEvent) => {
+        click.preventDefault();
+        click.stopPropagation();
+      };
+      el.addEventListener("click", blockClick, { capture: true, once: true });
+    };
+    const blockDrag = (event: DragEvent) => event.preventDefault();
+
     observer.observe(el);
+    el.addEventListener("pointerdown", onDown);
+    el.addEventListener("pointermove", onMove);
+    el.addEventListener("pointerup", onUp);
+    el.addEventListener("pointercancel", onUp);
+    el.addEventListener("dragstart", blockDrag);
     return () => {
       el.removeEventListener("scroll", measure);
+      el.removeEventListener("pointerdown", onDown);
+      el.removeEventListener("pointermove", onMove);
+      el.removeEventListener("pointerup", onUp);
+      el.removeEventListener("pointercancel", onUp);
+      el.removeEventListener("dragstart", blockDrag);
       observer.disconnect();
     };
   }, [measure, segment, characters.length, themes.length, colors.length]);
@@ -292,7 +333,7 @@ export function LookRail({
           aria-label={segments.length > 1 ? undefined : SEGMENT_LABEL[segment]}
           aria-busy={model.isPending}
           onMouseLeave={() => window.clearTimeout(prefetchTimer.current)}
-          className="relative -mx-4 flex w-[calc(100%+2rem)] min-w-0 snap-x snap-proximity gap-2 overflow-x-auto overflow-y-hidden scroll-px-4 px-4 pb-1 [-ms-overflow-style:none] [scrollbar-width:none] sm:-mx-6 sm:w-[calc(100%+3rem)] sm:scroll-px-6 sm:px-6 lg:mx-0 lg:w-full lg:scroll-px-0 lg:gap-3 lg:px-0 [&::-webkit-scrollbar]:hidden"
+          className="relative -mx-4 flex w-[calc(100%+2rem)] min-w-0 snap-x snap-proximity gap-2 overflow-x-auto overflow-y-hidden scroll-px-4 px-4 pb-1 [-ms-overflow-style:none] [scrollbar-width:none] sm:-mx-6 sm:w-[calc(100%+3rem)] sm:scroll-px-6 sm:px-6 lg:mx-0 lg:w-full lg:cursor-grab lg:scroll-px-0 lg:select-none lg:gap-3 lg:px-0 [&::-webkit-scrollbar]:hidden"
         >
           {segment === "characters" &&
             orderedCharacters.map((tile) => {
