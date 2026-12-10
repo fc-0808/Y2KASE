@@ -135,10 +135,10 @@ export function CatalogToolbar({
         )}
       >
         {/*
-         * The face only slides and fades (`transform` and `opacity`), which
-         * stays on the compositor. The shell's height drops in one step so
-         * the products move once, not on every frame. A running height
-         * animation was laying the whole grid out sixty times a second.
+         * The face only slides and fades. Eight pixels of padding keep the
+         * MagSafe, search, and sort borders clear of the header when the bar
+         * sticks mid-page. The hide offset stays on the transform, so that
+         * padding is not what tucks the bar away.
          */}
         <div
           className={cn(
@@ -148,10 +148,7 @@ export function CatalogToolbar({
           style={barFaceMotion(collapsed)}
         >
         <div
-          className={cn(
-            "min-w-0 px-4 pb-1 sm:px-6 lg:pb-2",
-            flushTop && "pt-2 sm:pt-2",
-          )}
+          className="min-w-0 px-4 pb-1 pt-2 sm:px-6 lg:pb-2"
         >
         <div className="flex min-w-0 items-center gap-3 lg:hidden">
           {(model.deviceFacetVisible || model.compatibilityVisible) && (

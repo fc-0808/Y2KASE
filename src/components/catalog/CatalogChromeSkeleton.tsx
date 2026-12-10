@@ -8,7 +8,7 @@ import { PRODUCT_CARD_FRAME, PRODUCT_MOSAIC } from "@/components/ProductCard";
 export function CatalogChromeSkeleton({ flushTop = false }: { flushTop?: boolean }) {
   return (
     <div
-      className={`sticky top-[var(--storefront-header-h)] z-30 -mx-4 w-[calc(100%+2rem)] bg-background px-4 sm:-mx-6 sm:w-[calc(100%+3rem)] sm:px-6 ${flushTop ? "-mt-4 pt-2 sm:-mt-6 sm:pt-2" : ""}`}
+      className={`sticky top-[var(--storefront-header-h)] z-30 -mx-4 w-[calc(100%+2rem)] bg-background px-4 pt-2 sm:-mx-6 sm:w-[calc(100%+3rem)] sm:px-6 ${flushTop ? "-mt-4 sm:-mt-6" : ""}`}
     >
       <div className="flex items-center gap-3 lg:hidden">
         <div className="h-11 min-w-0 flex-1 animate-pulse rounded-full bg-[var(--muted)]" />
