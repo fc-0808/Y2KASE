@@ -46,45 +46,73 @@ export default async function AdminOrdersPage({
   }));
 
   return (
-    <div className="mx-auto w-full max-w-7xl px-4 py-10 sm:px-6">
-      <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-3xl font-black">Orders</h1>
-          <p className="mt-1 text-sm text-[var(--foreground)]/60">
-            {formatCents(stats.revenueCents)} lifetime revenue ·{" "}
-            {formatCents(stats.revenue7dCents)} in the last 7 days.
-          </p>
+    <div className="mx-auto w-full max-w-7xl px-4 pb-28 pt-5 sm:px-6 lg:py-10">
+      <div className="mb-4 lg:mb-6">
+        <h1 className="text-[1.75rem] font-black leading-none tracking-tight lg:text-3xl">
+          Orders
+        </h1>
+        <div className="mt-4 grid grid-cols-2 gap-2 lg:hidden">
+          <div className="rounded-2xl border border-[var(--border)] bg-[var(--card)] px-3.5 py-3">
+            <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[var(--foreground)]/45">
+              Lifetime
+            </p>
+            <p className="mt-1 text-lg font-black tabular-nums tracking-tight">
+              {formatCents(stats.revenueCents)}
+            </p>
+          </div>
+          <div className="rounded-2xl border border-[var(--border)] bg-[var(--card)] px-3.5 py-3">
+            <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[var(--foreground)]/45">
+              7 days
+            </p>
+            <p className="mt-1 text-lg font-black tabular-nums tracking-tight">
+              {formatCents(stats.revenue7dCents)}
+            </p>
+          </div>
         </div>
+        <p className="mt-1 hidden text-sm text-[var(--foreground)]/60 lg:block">
+          {formatCents(stats.revenueCents)} lifetime revenue ·{" "}
+          {formatCents(stats.revenue7dCents)} in the last 7 days.
+        </p>
       </div>
 
-      {/* Status filter tabs */}
-      <div className="mb-5 flex flex-wrap gap-2">
+      <nav
+        aria-label="Filter orders"
+        className="mb-4 grid grid-cols-2 gap-2 lg:mb-5 lg:flex lg:flex-wrap"
+      >
         {tabs.map((t) => {
           const isActive = activeView === t.key;
           return (
             <Link
               key={t.label}
               href={t.key ? `/admin/orders?status=${t.key}` : "/admin/orders"}
+              aria-current={isActive ? "page" : undefined}
               className={cn(
-                "rounded-full px-3 py-1.5 text-sm font-semibold capitalize transition",
+                "flex h-11 items-center justify-center gap-1.5 rounded-full px-3 text-sm font-semibold capitalize transition lg:h-auto lg:px-3 lg:py-1.5",
                 isActive
                   ? "bg-[var(--primary)] text-white"
-                  : "bg-[var(--muted)] text-[var(--foreground)]/70 hover:bg-[var(--border)]",
+                  : "border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)]/80 hover:bg-[var(--muted)]",
               )}
             >
-              {t.label}
+              <span>{t.label}</span>
               {t.count != null && (
-                <span className="ml-1.5 opacity-70">{t.count}</span>
+                <span
+                  className={cn(
+                    "tabular-nums",
+                    isActive ? "text-white/90" : "text-[var(--foreground)]/45",
+                  )}
+                >
+                  {t.count}
+                </span>
               )}
             </Link>
           );
         })}
-      </div>
+      </nav>
 
       {isIncomplete && (
-        <div className="mb-4 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
+        <div className="mb-4 rounded-2xl border border-amber-200 bg-amber-50 p-3.5 text-sm leading-relaxed text-amber-950 sm:p-4">
           <p className="font-bold">Incomplete checkouts</p>
-          <p className="mt-0.5 text-amber-700">
+          <p className="mt-1 text-pretty text-amber-900">
             These were started but never paid — usually guests who left the
             Stripe page. They carry no revenue and resolve themselves once the
             customer pays or the session expires. The abandoned-cart email tries
@@ -94,7 +122,7 @@ export default async function AdminOrdersPage({
       )}
 
       {orders.length === 0 ? (
-        <div className="rounded-3xl border border-dashed border-[var(--border)] bg-[var(--card)] p-12 text-center">
+        <div className="rounded-3xl border border-dashed border-[var(--border)] bg-[var(--card)] p-8 text-center sm:p-12">
           <p className="text-4xl">{isIncomplete ? "🧹" : "📦"}</p>
           <p className="mt-3 text-lg font-bold">
             {isIncomplete ? "No incomplete checkouts" : "No orders here yet"}
