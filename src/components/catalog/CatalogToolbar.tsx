@@ -20,7 +20,7 @@
  * fork when the shopper resizes a tablet.
  */
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState, type CSSProperties } from "react";
 import { Search } from "lucide-react";
 import { buildCatalogHref, type CatalogParams } from "@/lib/catalog/params";
 import { cn } from "@/lib/utils";
@@ -34,10 +34,27 @@ import { LookRail } from "./LookRail";
 import { CatalogSortSheet, SortMenu, SortTriggerButton } from "./SortMenu";
 import { useCatalogFilters } from "./use-catalog-filters";
 import { useCollapseOnScrollDown } from "./use-collapse-on-scroll";
-
-/** Matches the height ease below. Overflow stays clipped until this finishes. */
-const BAR_REVEAL_MS = 320;
 import type { LookCharacter } from "@/lib/catalog/look-rail";
+
+/**
+ * Chrome's motion guidance: a bar that leaves the screen should move with
+ * `transform` and `opacity`, which stay on the compositor. Animating the
+ * row height lays the product grid out again on every frame.
+ * Enter eases out; exit accelerates away.
+ */
+const BAR_ENTER_EASE = "cubic-bezier(0.16, 1, 0.3, 1)";
+const BAR_EXIT_EASE = "cubic-bezier(0.4, 0, 1, 1)";
+
+function barFaceMotion(collapsed: boolean): CSSProperties {
+  const ease = collapsed ? BAR_EXIT_EASE : BAR_ENTER_EASE;
+  return {
+    transform: collapsed ? "translateY(calc(-100% - 8px))" : "translateY(0)",
+    opacity: collapsed ? 0 : 1,
+    transitionProperty: "transform, opacity",
+    transitionDuration: collapsed ? "200ms, 140ms" : "280ms, 220ms",
+    transitionTimingFunction: `${ease}, ${ease}`,
+  };
+}
 
 export function CatalogToolbar({
   params,
@@ -99,22 +116,6 @@ export function CatalogToolbar({
     !filterOpen && !sortOpen && !searchFocused,
     barRef,
   );
-  // `revealing` stays on from the moment the row closes until the ease-open
-  // finishes, so the first open frame is still clipped.
-  const [revealing, setRevealing] = useState(false);
-  const contentClip = collapsed || revealing;
-  useEffect(() => {
-    if (collapsed) {
-      setRevealing(true);
-      return;
-    }
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      setRevealing(false);
-      return;
-    }
-    const timer = window.setTimeout(() => setRevealing(false), BAR_REVEAL_MS);
-    return () => window.clearTimeout(timer);
-  }, [collapsed]);
 
   return (
     <>
@@ -128,41 +129,29 @@ export function CatalogToolbar({
           setSearchFocused(false);
         }}
         className={cn(
-          "sticky top-[var(--storefront-header-h)] z-30 -mx-4 w-[calc(100%+2rem)] min-w-0 bg-background [overflow-anchor:none] sm:-mx-6 sm:w-[calc(100%+3rem)]",
+          "sticky top-[var(--storefront-header-h)] z-30 -mx-4 w-[calc(100%+2rem)] min-w-0 [overflow-anchor:none] sm:-mx-6 sm:w-[calc(100%+3rem)]",
           flushTop && "-mt-4 sm:-mt-6",
-          collapsed && "pointer-events-none",
+          collapsed && "pointer-events-none h-0",
         )}
       >
         {/*
-         * Collapse by shrinking this row, never by sliding `top` upward.
-         * A negative sticky offset is clipped by the page, and after a
-         * scroll down and back up the character rail came back with its
-         * top cut off and the product prices showing through.
+         * The face only slides and fades (`transform` and `opacity`), which
+         * stays on the compositor. The shell's height drops in one step so
+         * the products move once, not on every frame. A running height
+         * animation was laying the whole grid out sixty times a second.
          */}
         <div
-          className="grid w-full min-w-0 transition-[grid-template-rows] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
-          style={{ gridTemplateRows: collapsed ? "0fr" : "1fr" }}
-        >
-        <div
           className={cn(
-            "min-w-0",
-            contentClip ? "min-h-0 overflow-hidden" : "overflow-visible",
+            "border-b border-[var(--border)] bg-background motion-reduce:!transform-none motion-reduce:!transition-none",
+            collapsed && "fixed inset-x-0 top-[var(--storefront-header-h)] z-30",
           )}
+          style={barFaceMotion(collapsed)}
         >
         <div
           className={cn(
-            "min-w-0 px-4 pb-1 motion-reduce:!transition-none sm:px-6 lg:pb-2",
+            "min-w-0 px-4 pb-1 sm:px-6 lg:pb-2",
             flushTop && "pt-2 sm:pt-2",
-            collapsed ? "opacity-0" : "opacity-100",
           )}
-          style={{
-            transitionProperty: "opacity",
-            transitionDuration: collapsed ? "180ms" : "260ms",
-            transitionTimingFunction: collapsed
-              ? "cubic-bezier(0.4, 0, 1, 1)"
-              : "cubic-bezier(0.22, 1, 0.36, 1)",
-            transitionDelay: collapsed ? "0ms" : "40ms",
-          }}
         >
         <div className="flex min-w-0 items-center gap-3 lg:hidden">
           {(model.deviceFacetVisible || model.compatibilityVisible) && (
@@ -226,7 +215,6 @@ export function CatalogToolbar({
           characters={characters}
           characterPage={characterPage}
         />
-        </div>
         </div>
         </div>
       </div>
