@@ -113,15 +113,23 @@ export function LookRail({
     let drag: { id: number; x: number; left: number; moved: boolean } | null = null;
     const onDown = (event: PointerEvent) => {
       if (event.pointerType !== "mouse" || event.button !== 0) return;
+      // Do not capture yet. Capturing on the press retargets the click to
+      // this row, so a character tile never receives it.
       drag = { id: event.pointerId, x: event.clientX, left: el.scrollLeft, moved: false };
-      el.setPointerCapture(event.pointerId);
     };
     const onMove = (event: PointerEvent) => {
       if (!drag || drag.id !== event.pointerId) return;
       const dx = event.clientX - drag.x;
       if (!drag.moved && Math.abs(dx) < 5) return;
-      drag.moved = true;
-      el.classList.add("cursor-grabbing", "snap-none");
+      if (!drag.moved) {
+        drag.moved = true;
+        try {
+          el.setPointerCapture(event.pointerId);
+        } catch {
+          // The pointer can already be released. The drag still follows the cursor.
+        }
+        el.classList.add("cursor-grabbing", "snap-none");
+      }
       el.scrollLeft = drag.left - dx;
     };
     const onUp = (event: PointerEvent) => {
