@@ -17,7 +17,7 @@ import {
   isBotUserAgent,
 } from "@/lib/analytics/bot-defense";
 import {
-  PINNED_CATALOG_CHROME_BUILD,
+  PINNED_CATALOG_CHROME_BRANCHES,
   reviewVisitor,
 } from "@/lib/analytics/visitor-review";
 
@@ -48,9 +48,14 @@ const EXCLUDED_CIDR_LIST = ANALYTICS_EXCLUDED_IPV4_CIDRS.join(",");
 
 /**
  * A stored row that is a script, not a shopper.
- * The 148–150 presets and the pinned 154 build are catalog crawls.
+ * The 148–150 presets and the pinned 154/152 branches are catalog crawls.
+ * The crawl rotates the patch number, so the match is the branch, not one build.
  * Headless Chrome and the copied Mac OS X platform hints are the same class.
  */
+const pinnedCatalogChromeBranch = PINNED_CATALOG_CHROME_BRANCHES.map(
+  (branch) => branch.replaceAll(".", "\\."),
+).join("|");
+
 const scriptedVisit = sql`(
   (
     ${pageViews.userAgent} ~ 'Chrome/14[89]\\.0\\.0\\.0|Chrome/150\\.0\\.0\\.0'
@@ -60,7 +65,11 @@ const scriptedVisit = sql`(
   OR coalesce(${pageViews.userAgent}, '') ILIKE '%HeadlessChrome%'
   OR coalesce(${pageViews.secChUa}, '') ILIKE '%HeadlessChrome%'
   OR coalesce(${pageViews.secChUaFullVersionList}, '') ILIKE '%HeadlessChrome%'
-  OR coalesce(${pageViews.secChUaFullVersionList}, '') ILIKE ${`%${PINNED_CATALOG_CHROME_BUILD}%`}
+  OR (
+    coalesce(${pageViews.secChUaFullVersionList}, '') ~ ${pinnedCatalogChromeBranch}
+    AND coalesce(${pageViews.userAgent}, '') !~ 'Mobile|Edg/|OPR/|Ecosia'
+    AND coalesce(${pageViews.device}, 'desktop') = 'desktop'
+  )
   OR coalesce(${pageViews.secChUaPlatform}, '') ILIKE '%Mac OS X%'
   OR replace(coalesce(${pageViews.secChUaPlatformVersion}, ''), '"', '') = '10_15_7'
 )`;

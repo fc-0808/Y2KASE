@@ -296,8 +296,42 @@ const pinnedCatalogChrome = {
 assert.equal(reviewVisitors([pinnedCatalogChrome])[0]?.crawler, true);
 assert.match(
   reviewVisitors([pinnedCatalogChrome])[0]?.reasons.join(" ") ?? "",
-  /154\.0\.8037\.97/,
+  /154\.0\.8037/,
 );
+const rotatedCatalogChrome = {
+  ...pinnedCatalogChrome,
+  id: 11,
+  visitorId: "rotated-catalog",
+  secChUaFullVersionList:
+    '"Chromium";v="154.0.8037.94", "Google Chrome";v="154.0.8037.94", "Not A(Brand";v="99.0.0.0"',
+};
+assert.equal(reviewVisitors([rotatedCatalogChrome])[0]?.crawler, true);
+const linuxCatalogChrome = {
+  ...pinnedCatalogChrome,
+  id: 12,
+  visitorId: "linux-catalog",
+  userAgent:
+    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 " +
+    "(KHTML, like Gecko) Chrome/152.0.0.0 Safari/537.36",
+  secChUaFullVersionList:
+    '"Chromium";v="152.0.7977.83", "Not?A_Brand";v="24.0.0.0", "Google Chrome";v="152.0.7977.83"',
+  referrer: "https://y2kase.com/products?tag=miffy",
+};
+assert.equal(reviewVisitors([linuxCatalogChrome])[0]?.crawler, true);
+const mobileCatalogChrome = {
+  ...pinnedCatalogChrome,
+  id: 13,
+  visitorId: "mobile-chrome",
+  device: "mobile",
+  userAgent:
+    "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 " +
+    "(KHTML, like Gecko) Chrome/154.0.0.0 Mobile Safari/537.36",
+  secChUaFullVersionList:
+    '"Chromium";v="154.0.8037.57", "Google Chrome";v="154.0.8037.57"',
+  secChUaPlatform: '"Android"',
+  referrer: "https://www.google.com/",
+};
+assert.equal(reviewVisitors([mobileCatalogChrome])[0]?.crawler, false);
 const currentDesktopChrome = {
   ...pinnedCatalogChrome,
   id: 10,
@@ -370,8 +404,8 @@ assert.notEqual(
 const reporting = readFileSync("src/lib/analytics.ts", "utf8");
 assert.match(
   reporting,
-  /PINNED_CATALOG_CHROME_BUILD/,
-  "dashboard reporting must exclude the pinned catalog Chrome build",
+  /PINNED_CATALOG_CHROME_BRANCHES/,
+  "dashboard reporting must exclude the pinned catalog Chrome branches",
 );
 
 const route = readFileSync("src/app/api/track/route.ts", "utf8");
