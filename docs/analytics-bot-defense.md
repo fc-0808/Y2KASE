@@ -119,6 +119,12 @@ signed-out desktop visit from those ASNs when that visitor opened only one
 page. A VPN shopper who opens a second page stays a shopper. Dashboard
 reporting drops the same one-page hosting rows.
 
+The December 24 rows were stored before ASN capture. Dashboard reporting
+also drops a signed-out one-page desktop visit when the path is `/products`
+or a collection and the user agent is Windows Chrome 157/158 or Linux
+Chrome 151. A shopper who opens a product page or the homepage stays in
+the count. Do not delete the raw rows.
+
 `npm run visitors:review` reads the latest visits, including CN, TW, and HK,
 and prints the rows that match a script. One shared JA4 is not a crawler.
 The same fingerprint counts only when at least three visitors each open one

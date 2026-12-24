@@ -114,14 +114,19 @@ export function reviewVisitors(visits: VisitorReviewRow[]): VisitorVerdict[] {
     pagesByVisitor.set(visit.visitorId, (pagesByVisitor.get(visit.visitorId) ?? 0) + 1);
   }
   for (const visit of visits) {
-    if (!isOnePageHostingCatalogScrape(visit, pagesByVisitor.get(visit.visitorId) ?? 0)) {
-      continue;
-    }
+    const pages = pagesByVisitor.get(visit.visitorId) ?? 0;
     const verdict = verdicts.get(visit.id);
     if (!verdict) continue;
-    const reason = "One-page desktop visit from a catalog-scrape hosting network";
-    if (!verdict.reasons.includes(reason)) verdict.reasons.push(reason);
-    verdict.crawler = true;
+    if (isOnePageHostingCatalogScrape(visit, pages)) {
+      const reason = "One-page desktop visit from a catalog-scrape hosting network";
+      if (!verdict.reasons.includes(reason)) verdict.reasons.push(reason);
+      verdict.crawler = true;
+    }
+    if (isOnePageCatalogChromeScrape(visit, pages)) {
+      const reason = "One-page desktop Chrome 157/158 catalog visit";
+      if (!verdict.reasons.includes(reason)) verdict.reasons.push(reason);
+      verdict.crawler = true;
+    }
   }
   for (const ids of crawlerClusters(visits)) {
     const members = visits.filter((visit) => ids.has(visit.id));
@@ -183,6 +188,33 @@ function isOnePageHostingCatalogScrape(
   if (pages !== 1) return false;
   if (CATALOG_CRAWLER_EXCEPTION.test(visit.userAgent ?? "")) return false;
   return !visit.device || visit.device === "desktop";
+}
+
+/**
+ * December 24 catalog copy. The rows were stored before ASN capture, so the
+ * hosting-network check cannot see them. Real Chrome 157/158 shoppers that
+ * week landed on a product page or the homepage, not a one-page catalog walk.
+ */
+function isOnePageCatalogChromeScrape(
+  visit: VisitorReviewRow,
+  pages: number,
+): boolean {
+  if (visit.userId) return false;
+  if (pages !== 1) return false;
+  if (CATALOG_CRAWLER_EXCEPTION.test(visit.userAgent ?? "")) return false;
+  if (visit.device && visit.device !== "desktop") return false;
+  const ua = visit.userAgent ?? "";
+  if (/Linux x86_64/i.test(ua) && /Chrome\/151\.0\.0\.0/.test(ua)) return true;
+  return (
+    /Windows NT/i.test(ua) &&
+    /Chrome\/15[78]\.0\.0\.0/.test(ua) &&
+    isCatalogWalkPath(visit.path)
+  );
+}
+
+function isCatalogWalkPath(path: string | null | undefined): boolean {
+  const value = path ?? "";
+  return value === "/products" || value.startsWith("/products?") || value.startsWith("/collections");
 }
 
 function isOldDesktopChromePreset(visit: VisitorReviewRow): boolean {

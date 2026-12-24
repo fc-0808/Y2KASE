@@ -367,8 +367,31 @@ const comcastOnePage = {
   id: 17,
   visitorId: "comcast-shopper",
   asn: "7922",
+  path: "/products/hello-kitty",
 };
 assert.equal(reviewVisitors([comcastOnePage])[0]?.crawler, false);
+const historicalCatalogScrape = {
+  ...currentDesktopChrome,
+  id: 18,
+  visitorId: "dec24-catalog",
+  userAgent:
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
+    "(KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+  path: "/products",
+  referrer: "https://www.google.com/",
+};
+assert.equal(reviewVisitors([historicalCatalogScrape])[0]?.crawler, true);
+assert.match(
+  reviewVisitors([historicalCatalogScrape])[0]?.reasons.join(" ") ?? "",
+  /Chrome 157\/158 catalog visit/,
+);
+const historicalCollectionScrape = {
+  ...historicalCatalogScrape,
+  id: 19,
+  visitorId: "dec24-collection",
+  path: "/collections/sanrio",
+};
+assert.equal(reviewVisitors([historicalCollectionScrape])[0]?.crawler, true);
 const headless = [
   ["PS", 1],
   ["CL", 2],
@@ -436,6 +459,11 @@ assert.match(
   reporting,
   /CATALOG_SCRAPE_ASNS/,
   "dashboard reporting must exclude one-page visits from catalog-scrape hosting networks",
+);
+assert.match(
+  reporting,
+  /Chrome\/15\[78\]/,
+  "dashboard reporting must exclude the December 24 Chrome 157/158 catalog walk",
 );
 
 const route = readFileSync("src/app/api/track/route.ts", "utf8");

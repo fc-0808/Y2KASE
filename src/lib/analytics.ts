@@ -84,6 +84,31 @@ const scriptedVisit = sql`(
       WHERE hosting_visit.visitor_id = ${pageViews.visitorId}
     ) = 1
   )
+  OR (
+    ${pageViews.userId} IS NULL
+    AND coalesce(${pageViews.device}, 'desktop') = 'desktop'
+    AND ${pageViews.userAgent} !~ 'Mobile|Edg/|OPR/|Ecosia'
+    AND (
+      (
+        ${pageViews.userAgent} ~ 'Windows NT'
+        AND ${pageViews.userAgent} ~ 'Chrome/15[78]\\.0\\.0\\.0'
+        AND (
+          ${pageViews.path} = '/products'
+          OR ${pageViews.path} LIKE '/products?%'
+          OR ${pageViews.path} LIKE '/collections%'
+        )
+      )
+      OR (
+        ${pageViews.userAgent} ~ 'Linux x86_64'
+        AND ${pageViews.userAgent} ~ 'Chrome/151\\.0\\.0\\.0'
+      )
+    )
+    AND (
+      SELECT count(*)
+      FROM page_views AS catalog_visit
+      WHERE catalog_visit.visitor_id = ${pageViews.visitorId}
+    ) = 1
+  )
 )`;
 
 /** SQL predicate: keep rows that are not internal owner/supplier traffic. */
