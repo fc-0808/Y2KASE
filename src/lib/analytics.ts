@@ -19,6 +19,7 @@ import {
 import {
   CATALOG_SCRAPE_ASNS,
   PINNED_CATALOG_CHROME_BRANCHES,
+  isVietnamResidentialCatalogScrape,
   reviewVisitor,
 } from "@/lib/analytics/visitor-review";
 
@@ -108,6 +109,16 @@ const scriptedVisit = sql`(
       FROM page_views AS catalog_visit
       WHERE catalog_visit.visitor_id = ${pageViews.visitorId}
     ) = 1
+  )
+  OR (
+    ${pageViews.country} = 'VN'
+    AND ${pageViews.userId} IS NULL
+    AND coalesce(${pageViews.device}, 'desktop') = 'desktop'
+    AND coalesce(${pageViews.userAgent}, '') ~ 'Chrome/'
+    AND ${pageViews.userAgent} ~ 'Windows NT|Linux x86_64'
+    AND ${pageViews.userAgent} !~ 'Mobile|Edg/|OPR/|Ecosia'
+    AND coalesce(${pageViews.acceptLanguage}, '') <> ''
+    AND ${pageViews.acceptLanguage} !~* '(^|[,;[:space:]])vi([^a-z]|$)'
   )
 )`;
 
@@ -269,8 +280,14 @@ export function isCatalogCrawlerVisit(input: {
   secChUaFullVersionList?: string | null;
   secChUaPlatform?: string | null;
   secChUaPlatformVersion?: string | null;
+  country?: string | null;
+  userId?: string | null;
+  acceptLanguage?: string | null;
 }): boolean {
-  return reviewVisitor({ id: 0, visitorId: "", ...input }).crawler;
+  return (
+    reviewVisitor({ id: 0, visitorId: "", ...input }).crawler ||
+    isVietnamResidentialCatalogScrape(input)
+  );
 }
 
 /** Major version from a Chrome-family user agent, for the visitors table. */

@@ -24,6 +24,7 @@ export type VisitorReviewRow = {
   ja4Digest?: string | null;
   asn?: string | null;
   path?: string | null;
+  acceptLanguage?: string | null;
 };
 
 export type VisitorVerdict = {
@@ -65,6 +66,35 @@ export function isCatalogScrapeAsn(asn: string | null | undefined): boolean {
   return (CATALOG_SCRAPE_ASNS as readonly string[]).includes(value);
 }
 
+/**
+ * December 2026 catalog copy on Vietnamese home ISPs.
+ * The visits are desktop Chrome, English-only, one city per address.
+ * Real shoppers in Vietnam sent vi-VN on a phone. Do not treat the
+ * country or Viettel / FPT / VNPT as hostile.
+ */
+export function isVietnamResidentialCatalogScrape(visit: {
+  country?: string | null;
+  userId?: string | null;
+  userAgent?: string | null;
+  device?: string | null;
+  acceptLanguage?: string | null;
+}): boolean {
+  if ((visit.country ?? "").trim().toUpperCase() !== "VN") return false;
+  if (visit.userId) return false;
+  if (CATALOG_CRAWLER_EXCEPTION.test(visit.userAgent ?? "")) return false;
+  if (visit.device && visit.device !== "desktop") return false;
+  const ua = visit.userAgent ?? "";
+  if (!/Chrome\//.test(ua)) return false;
+  if (!/Windows NT|Linux x86_64/i.test(ua)) return false;
+  const language = (visit.acceptLanguage ?? "").trim();
+  if (!language) return false;
+  return !vietnameseLanguage(language);
+}
+
+function vietnameseLanguage(value: string): boolean {
+  return /(?:^|[,;\s])vi\b/i.test(value);
+}
+
 export function isPinnedCatalogChrome(visit: {
   userAgent?: string | null;
   device?: string | null;
@@ -104,6 +134,9 @@ export function reviewVisitor(visit: VisitorReviewRow): VisitorVerdict {
   if (versionGap) reasons.push(versionGap);
   const platformGap = platformGapReason(visit);
   if (platformGap) reasons.push(platformGap);
+  if (isVietnamResidentialCatalogScrape(visit)) {
+    reasons.push("Vietnam desktop Chrome visit with no Vietnamese language");
+  }
   return { id: visit.id, crawler: reasons.length > 0, reasons };
 }
 

@@ -392,6 +392,54 @@ const historicalCollectionScrape = {
   path: "/collections/sanrio",
 };
 assert.equal(reviewVisitors([historicalCollectionScrape])[0]?.crawler, true);
+const vietnamResidentialScrape = {
+  ...currentDesktopChrome,
+  id: 20,
+  visitorId: "vn-residential-catalog",
+  userAgent:
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
+    "(KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36",
+  country: "VN",
+  path: "/products",
+  referrer: "https://y2kase.com/products?tag=moon_stickers",
+  acceptLanguage: "en-US,en;q=0.9",
+  secChUaFullVersionList:
+    '"Chromium";v="140.0.7339.129", "Google Chrome";v="140.0.7339.129"',
+};
+assert.equal(reviewVisitors([vietnamResidentialScrape])[0]?.crawler, true);
+assert.match(
+  reviewVisitors([vietnamResidentialScrape])[0]?.reasons.join(" ") ?? "",
+  /Vietnam desktop Chrome/,
+);
+const vietnamPhoneShopper = {
+  ...vietnamResidentialScrape,
+  id: 21,
+  visitorId: "vn-phone-shopper",
+  device: "mobile",
+  userAgent:
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 26_5_0 like Mac OS X) AppleWebKit/605.1.15 " +
+    "(KHTML, like Gecko) GSA/450.3.1031991735 Mobile/15E148 Safari/",
+  secChUaPlatform: '"iOS"',
+  secChUaFullVersionList: null,
+  acceptLanguage: "vi-VN,vi;q=0.9",
+  referrer: "https://chatgpt.com/",
+};
+assert.equal(reviewVisitors([vietnamPhoneShopper])[0]?.crawler, false);
+const vietnamDesktopVietnamese = {
+  ...vietnamResidentialScrape,
+  id: 22,
+  visitorId: "vn-desktop-vi",
+  acceptLanguage: "vi-VN,vi;q=0.9,en-US;q=0.8",
+};
+assert.equal(reviewVisitors([vietnamDesktopVietnamese])[0]?.crawler, false);
+const usEnglishDesktop = {
+  ...vietnamResidentialScrape,
+  id: 23,
+  visitorId: "us-english-desktop",
+  country: "US",
+  referrer: "https://www.google.com/",
+};
+assert.equal(reviewVisitors([usEnglishDesktop])[0]?.crawler, false);
 const headless = [
   ["PS", 1],
   ["CL", 2],
@@ -464,6 +512,11 @@ assert.match(
   reporting,
   /Chrome\/15\[78\]/,
   "dashboard reporting must exclude the December 24 Chrome 157/158 catalog walk",
+);
+assert.match(
+  reporting,
+  /country.*= 'VN'/,
+  "dashboard reporting must exclude the Vietnam residential catalog scrape",
 );
 
 const route = readFileSync("src/app/api/track/route.ts", "utf8");

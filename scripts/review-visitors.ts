@@ -48,6 +48,7 @@ async function main() {
       secChUaPlatformVersion: pageViews.secChUaPlatformVersion,
       ja4Digest: pageViews.ja4Digest,
       asn: pageViews.asn,
+      acceptLanguage: pageViews.acceptLanguage,
       createdAt: pageViews.createdAt,
     })
     .from(pageViews)

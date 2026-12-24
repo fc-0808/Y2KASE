@@ -114,6 +114,22 @@ dumps. `Rate limit catalog HTML by IP` allows 60 `/products` or
 `/collections` requests per IP per 60 seconds, then challenges. Do not
 key that limit on JA4: real Chrome shoppers share one fingerprint.
 
+## December 2026 Vietnam residential catalog copy
+
+After the hosting networks were challenged, the same one-page catalog walk
+continued on Viettel (`AS7552`), FPT (`AS18403`), and VNPT (`AS45899`).
+Those are Vietnamese home ISPs, and they are also sold as rotating
+residential proxies. Do not deny the country or those ASNs. Real shoppers
+in Vietnam arrived on a phone with `vi-VN`.
+
+The scrape visits were desktop Chrome, Windows or Linux, with
+`Accept-Language: en-US,en;q=0.9` and no Vietnamese tag. Chrome versions
+rotated. The custom rule `Deny Vietnam residential catalog scrape` refuses
+that set. A phone, a `vi-VN` browser, Edge, and Opera stay allowed.
+
+Dashboard reporting and `POST /api/track` drop the same rows. A signed-in
+visit stays. Do not delete the raw rows.
+
 `page_views.asn` stores `x-vercel-ip-as-number`. `visitors:review` marks a
 signed-out desktop visit from those ASNs when that visitor opened only one
 page. A VPN shopper who opens a second page stays a shopper. Dashboard

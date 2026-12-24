@@ -12,6 +12,7 @@
  */
 import { NextResponse, type NextRequest } from "next/server";
 import { parseUserAgent, recordPageView } from "@/lib/analytics";
+import { isVietnamResidentialCatalogScrape } from "@/lib/analytics/visitor-review";
 import {
   analyticsFingerprintKey,
   analyticsNetworkKey,
@@ -226,6 +227,20 @@ export async function POST(req: NextRequest) {
   // configuration drifts.
   if (isExcludedAnalyticsIp(ip)) return noContent();
 
+  const ua = req.headers.get("user-agent");
+  const parsed = parseUserAgent(ua);
+  const g = geo(req);
+  if (
+    isVietnamResidentialCatalogScrape({
+      country: g.country,
+      userAgent: ua,
+      device: parsed.device,
+      acceptLanguage: req.headers.get("accept-language"),
+    })
+  ) {
+    return noContent();
+  }
+
   // An operator walking the storefront from a fresh-visit link is rehearsing,
   // not shopping. Dropping the beacon before it mints `y2k_vid` keeps the run
   // out of the Visitors dashboard *and* leaves the browser unidentified, so a
@@ -258,9 +273,6 @@ export async function POST(req: NextRequest) {
   const referrer = safeReferrer(body.referrer);
   const landingQuery = sanitizeLandingQuery(body.search);
 
-  const ua = req.headers.get("user-agent");
-  const parsed = parseUserAgent(ua);
-
   // The maintained UA corpus catches declared crawlers; positive browser
   // automation and contradictory platform hints catch common stealth drivers.
   if (parsed.device === "bot" || !ua) return noContent();
@@ -279,7 +291,6 @@ export async function POST(req: NextRequest) {
     return noContent();
   }
 
-  const g = geo(req);
   const network = analyticsNetworkKey(ip);
   if (
     network &&
