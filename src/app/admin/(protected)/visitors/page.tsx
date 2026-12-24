@@ -516,6 +516,7 @@ function visitFields(visit: RecentVisit, orderLabel: string | null): {
     { label: "Sec-Fetch-User", value: visit.secFetchUser ?? "—" },
     { label: "Accept-Language", value: visit.acceptLanguage ?? "—", wide: true },
     { label: "JA4", value: visit.ja4Digest ?? "—", mono: true, wide: true },
+    { label: "ASN", value: visit.asn ?? "—", mono: true },
     {
       label: "Previous page from this visitor",
       value: previousPageGap(visit),

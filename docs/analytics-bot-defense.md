@@ -93,6 +93,32 @@ sends `macOS` and a dotted OS version, and never the HeadlessChrome brand.
 The deny rule refuses that set. Do not match the user-agent phrase
 `Mac OS X` by itself: real Mac Chrome 145 still uses that sentence.
 
+## December 2026 hosting-network catalog copy
+
+On 2026-12-24 the catalog copy returned on Windows Chrome 157 and 158,
+one page per visitor, through M247 (`AS9009`), Latitude.sh (`AS396356`,
+`AS262287`), and a Contabo probe of `/products.json` (`AS40021`). Those
+ASNs are VPN and hosting networks. Do not deny them: a real shopper on a
+commercial VPN can land there. The custom rule `Challenge catalog scrape
+networks` challenges those AS numbers for one hour. A person passes once.
+A scraper that changes address every page must pass every time.
+
+Do not add Chrome 157 or 158 to `Challenge scripted Chrome`. Some real
+desktop sessions still use 158, and the shop admin browser is on 158.
+Challenge outdated desktop Chrome only when it also comes from one of
+those hosting networks, which the ASN rule already does.
+
+`Deny unused Shopify catalog probes` refuses `/products.json`,
+`/collections.json`, and `/cart.json`. This store does not serve those
+dumps. `Rate limit catalog HTML by IP` allows 60 `/products` or
+`/collections` requests per IP per 60 seconds, then challenges. Do not
+key that limit on JA4: real Chrome shoppers share one fingerprint.
+
+`page_views.asn` stores `x-vercel-ip-as-number`. `visitors:review` marks a
+signed-out desktop visit from those ASNs when that visitor opened only one
+page. A VPN shopper who opens a second page stays a shopper. Dashboard
+reporting drops the same one-page hosting rows.
+
 `npm run visitors:review` reads the latest visits, including CN, TW, and HK,
 and prints the rows that match a script. One shared JA4 is not a crawler.
 The same fingerprint counts only when at least three visitors each open one

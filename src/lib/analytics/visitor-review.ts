@@ -22,6 +22,8 @@ export type VisitorReviewRow = {
   secChUaPlatform?: string | null;
   secChUaPlatformVersion?: string | null;
   ja4Digest?: string | null;
+  asn?: string | null;
+  path?: string | null;
 };
 
 export type VisitorVerdict = {
@@ -45,6 +47,23 @@ export const PINNED_CATALOG_CHROME_BRANCHES = [
   "152.0.7977",
   "148.0.7778",
 ] as const;
+
+/**
+ * Hosting and VPN networks that carried the December 2026 catalog copy.
+ * Challenge these at the edge. Do not deny the ASNs: a real shopper on a
+ * commercial VPN can land here too.
+ */
+export const CATALOG_SCRAPE_ASNS = [
+  "9009",
+  "396356",
+  "262287",
+  "40021",
+] as const;
+
+export function isCatalogScrapeAsn(asn: string | null | undefined): boolean {
+  const value = (asn ?? "").trim();
+  return (CATALOG_SCRAPE_ASNS as readonly string[]).includes(value);
+}
 
 export function isPinnedCatalogChrome(visit: {
   userAgent?: string | null;
@@ -90,6 +109,20 @@ export function reviewVisitor(visit: VisitorReviewRow): VisitorVerdict {
 
 export function reviewVisitors(visits: VisitorReviewRow[]): VisitorVerdict[] {
   const verdicts = new Map(visits.map((visit) => [visit.id, reviewVisitor(visit)]));
+  const pagesByVisitor = new Map<string, number>();
+  for (const visit of visits) {
+    pagesByVisitor.set(visit.visitorId, (pagesByVisitor.get(visit.visitorId) ?? 0) + 1);
+  }
+  for (const visit of visits) {
+    if (!isOnePageHostingCatalogScrape(visit, pagesByVisitor.get(visit.visitorId) ?? 0)) {
+      continue;
+    }
+    const verdict = verdicts.get(visit.id);
+    if (!verdict) continue;
+    const reason = "One-page desktop visit from a catalog-scrape hosting network";
+    if (!verdict.reasons.includes(reason)) verdict.reasons.push(reason);
+    verdict.crawler = true;
+  }
   for (const ids of crawlerClusters(visits)) {
     const members = visits.filter((visit) => ids.has(visit.id));
     const countries = new Set(members.map((visit) => visit.country).filter(Boolean));
@@ -139,6 +172,17 @@ function crawlerClusters(visits: VisitorReviewRow[]): Array<Set<number>> {
     clusters.push(new Set(people.map((rows) => rows[0]!.id)));
   }
   return clusters;
+}
+
+function isOnePageHostingCatalogScrape(
+  visit: VisitorReviewRow,
+  pages: number,
+): boolean {
+  if (!isCatalogScrapeAsn(visit.asn)) return false;
+  if (visit.userId) return false;
+  if (pages !== 1) return false;
+  if (CATALOG_CRAWLER_EXCEPTION.test(visit.userAgent ?? "")) return false;
+  return !visit.device || visit.device === "desktop";
 }
 
 function isOldDesktopChromePreset(visit: VisitorReviewRow): boolean {

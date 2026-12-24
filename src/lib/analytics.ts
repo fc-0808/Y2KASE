@@ -17,6 +17,7 @@ import {
   isBotUserAgent,
 } from "@/lib/analytics/bot-defense";
 import {
+  CATALOG_SCRAPE_ASNS,
   PINNED_CATALOG_CHROME_BRANCHES,
   reviewVisitor,
 } from "@/lib/analytics/visitor-review";
@@ -55,6 +56,7 @@ const EXCLUDED_CIDR_LIST = ANALYTICS_EXCLUDED_IPV4_CIDRS.join(",");
 const pinnedCatalogChromeBranch = PINNED_CATALOG_CHROME_BRANCHES.map(
   (branch) => branch.replaceAll(".", "\\."),
 ).join("|");
+const catalogScrapeAsnList = CATALOG_SCRAPE_ASNS.join(",");
 
 const scriptedVisit = sql`(
   (
@@ -72,6 +74,16 @@ const scriptedVisit = sql`(
   )
   OR coalesce(${pageViews.secChUaPlatform}, '') ILIKE '%Mac OS X%'
   OR replace(coalesce(${pageViews.secChUaPlatformVersion}, ''), '"', '') = '10_15_7'
+  OR (
+    coalesce(${pageViews.asn}, '') = ANY (string_to_array(${catalogScrapeAsnList}, ','))
+    AND coalesce(${pageViews.device}, 'desktop') = 'desktop'
+    AND ${pageViews.userId} IS NULL
+    AND (
+      SELECT count(*)
+      FROM page_views AS hosting_visit
+      WHERE hosting_visit.visitor_id = ${pageViews.visitorId}
+    ) = 1
+  )
 )`;
 
 /** SQL predicate: keep rows that are not internal owner/supplier traffic. */
@@ -219,6 +231,7 @@ export type RecentVisit = {
   secFetchUser: string | null;
   acceptLanguage: string | null;
   ja4Digest: string | null;
+  asn: string | null;
   /** Previous page view from the same visitor id, if any. */
   previousAt: Date | null;
   createdAt: Date;
@@ -346,6 +359,7 @@ export async function getRecentVisits(limit = 100): Promise<RecentVisit[]> {
       secFetchUser: pageViews.secFetchUser,
       acceptLanguage: pageViews.acceptLanguage,
       ja4Digest: pageViews.ja4Digest,
+      asn: pageViews.asn,
       previousAt: sql<Date | null>`(
         SELECT max(older.created_at)
         FROM page_views AS older

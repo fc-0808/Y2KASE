@@ -390,6 +390,7 @@ export async function POST(req: NextRequest) {
     secFetchUser: allowDocumentFetchUser(body.secFetchUser),
     acceptLanguage: headerValue(req, "accept-language", 160),
     ja4Digest: headerValue(req, "x-vercel-ja4-digest", 128),
+    asn: headerValue(req, "x-vercel-ip-as-number", 16),
     device: parsed.device,
     browser: parsed.browser,
     os: parsed.os,

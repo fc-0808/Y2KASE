@@ -344,6 +344,31 @@ const currentDesktopChrome = {
   referrer: "https://www.google.com/",
 };
 assert.equal(reviewVisitors([currentDesktopChrome])[0]?.crawler, false);
+const hostingOnePageScrape = {
+  ...currentDesktopChrome,
+  id: 14,
+  visitorId: "m247-catalog",
+  asn: "9009",
+  path: "/products",
+  referrer: "https://www.google.com/",
+};
+assert.equal(reviewVisitors([hostingOnePageScrape])[0]?.crawler, true);
+assert.match(
+  reviewVisitors([hostingOnePageScrape])[0]?.reasons.join(" ") ?? "",
+  /catalog-scrape hosting network/,
+);
+const hostingShopper = [
+  { ...hostingOnePageScrape, id: 15, visitorId: "vpn-shopper", path: "/products" },
+  { ...hostingOnePageScrape, id: 16, visitorId: "vpn-shopper", path: "/products/hello-kitty" },
+];
+assert.equal(reviewVisitors(hostingShopper).every((row) => row.crawler), false);
+const comcastOnePage = {
+  ...hostingOnePageScrape,
+  id: 17,
+  visitorId: "comcast-shopper",
+  asn: "7922",
+};
+assert.equal(reviewVisitors([comcastOnePage])[0]?.crawler, false);
 const headless = [
   ["PS", 1],
   ["CL", 2],
@@ -406,6 +431,11 @@ assert.match(
   reporting,
   /PINNED_CATALOG_CHROME_BRANCHES/,
   "dashboard reporting must exclude the pinned catalog Chrome branches",
+);
+assert.match(
+  reporting,
+  /CATALOG_SCRAPE_ASNS/,
+  "dashboard reporting must exclude one-page visits from catalog-scrape hosting networks",
 );
 
 const route = readFileSync("src/app/api/track/route.ts", "utf8");

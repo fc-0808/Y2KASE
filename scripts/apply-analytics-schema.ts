@@ -64,6 +64,7 @@ async function main() {
   await sql`ALTER TABLE "page_views" ADD COLUMN IF NOT EXISTS "sec_fetch_user" text`;
   await sql`ALTER TABLE "page_views" ADD COLUMN IF NOT EXISTS "accept_language" text`;
   await sql`ALTER TABLE "page_views" ADD COLUMN IF NOT EXISTS "ja4_digest" text`;
+  await sql`ALTER TABLE "page_views" ADD COLUMN IF NOT EXISTS "asn" text`;
 
   await sql`CREATE INDEX IF NOT EXISTS "page_views_created_idx" ON "page_views" ("created_at")`;
   await sql`CREATE INDEX IF NOT EXISTS "page_views_visitor_idx" ON "page_views" ("visitor_id")`;

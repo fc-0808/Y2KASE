@@ -1299,6 +1299,8 @@ export const pageViews = pgTable(
     acceptLanguage: text("accept_language"),
     /** TLS fingerprint from Vercel. Identifies the program, not the person. */
     ja4Digest: text("ja4_digest"),
+    /** Client ASN from Vercel `x-vercel-ip-as-number`. Absent on old rows. */
+    asn: text("asn"),
     /** Derived from UA: mobile | tablet | desktop | bot. */
     device: text("device"),
     browser: text("browser"),
